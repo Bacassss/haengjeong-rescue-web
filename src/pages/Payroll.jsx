@@ -312,12 +312,14 @@ function Rules() {
 
   return (
     <Card title={`${projName(depts, scope.project_code)} · ${year}년 규칙`} actions={<button className="btn primary sm" onClick={create}>규칙 등록</button>}>
-      <Table {...rules} rows={rules.data} onRow={edit} empty="등록된 규칙이 없습니다." emptyHint="규칙이 없으면 이 연도의 급여를 계산할 수 없습니다." columns={[
+      {/* 행을 누르면 바로 수정 창이 열려 규칙을 잘못 바꾸기 쉬워, 수정은 버튼으로만 연다 */}
+      <Table {...rules} rows={rules.data} empty="등록된 규칙이 없습니다." emptyHint="규칙이 없으면 이 연도의 급여를 계산할 수 없습니다." columns={[
         { key: 'effective_month', label: '적용월' }, { key: 'version', label: '이름' },
         { key: 'wage_mode', label: '시급 방식', render: (r) => (r.wage_mode === 'fixed' ? `고정 ${won(r.hourly_wage)}` : '계약 시급') },
         { key: 'minimum_hourly_wage', label: '최저 시급', num: true, render: (r) => won(r.minimum_hourly_wage) },
         { key: 'annual_leave_days_per_month', label: '월 연차', num: true },
         { key: 'revision', label: '수정 횟수', num: true },
+        { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${r.effective_month} 규칙 수정`}>수정</button> },
       ]} />
       {modal}
     </Card>

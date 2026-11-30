@@ -47,17 +47,24 @@ export default function Settlements() {
     })
   }
 
-  const btn = (r, kind) => {
-    if (!(kind === 'join' ? r.joined : r.exited)) return null
+  // 상태 칸과 실행 칸을 나눠, 어떤 정산이 끝났는지 한눈에 보이고 실행 버튼은 한곳에 모이게 한다
+  const applies = (r, kind) => (kind === 'join' ? r.joined : r.exited)
+  const statusCell = (r, kind) => {
+    if (!applies(r, kind)) return <span className="muted">대상 아님</span>
     const st = r.settlements?.[kind]
-    const working = busy === `${r.participation_id}|${kind}`
-    return (
-      <div className="actions">
-        {st && <button className="btn sm" onClick={() => setView({ p: r, kind })}><Badge v={st} /></button>}
-        <button className="btn sm primary" disabled={!!busy} onClick={() => calc(r, kind)}>{working ? '처리 중…' : st ? '다시 정산' : '정산'}</button>
-      </div>
-    )
+    return st
+      ? <button className="btn sm ghost" onClick={() => setView({ p: r, kind })} aria-label={`${r.name} ${KIND_NAME[kind]} 정산 결과 보기`}><Badge v={st} /></button>
+      : <Badge v="x" tone="yellow">정산 전</Badge>
   }
+  const actionCell = (r) => (
+    <div className="actions">
+      {['join', 'exit'].filter((k) => applies(r, k)).map((k) => {
+        const st = r.settlements?.[k]
+        const working = busy === `${r.participation_id}|${k}`
+        return <button key={k} className={`btn sm${st ? '' : ' primary'}`} disabled={!!busy} onClick={() => calc(r, k)}>{working ? '처리 중…' : `${st ? '다시 ' : ''}${KIND_NAME[k]} 정산`}</button>
+      })}
+    </div>
+  )
 
   return (
     <>
@@ -71,8 +78,9 @@ export default function Settlements() {
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '이달 근무 기간', render: (r) => `${date(r.period_start)} ~ ${date(r.period_end)}` },
             { key: 'rep', label: '대체 관계', render: (r) => (r.replaces ? '대신 들어옴' : r.replaced_by ? '대신 나감(후임 있음)' : '-') },
-            { key: 'join', label: '입사 정산', render: (r) => btn(r, 'join') || <span className="muted">-</span> },
-            { key: 'exit', label: '퇴사 정산', render: (r) => btn(r, 'exit') || <span className="muted">-</span> },
+            { key: 'join', label: '입사 정산', sort: false, render: (r) => statusCell(r, 'join') },
+            { key: 'exit', label: '퇴사 정산', sort: false, render: (r) => statusCell(r, 'exit') },
+            { key: 'a', label: '정산 실행', sort: false, render: actionCell },
           ]} />
         </Card>
       )}

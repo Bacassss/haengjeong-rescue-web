@@ -50,7 +50,7 @@ const NAV = [
   ]],
   ['관리', [
     ['/admin/users', '계정·권한', 'NFR-09', Users, UserCog],
-    ['/admin/departments', '부서', '', Departments, Building2],
+    ['/admin/departments', '부서 관리', '', Departments, Building2],
     ['/admin/audit', '감사 로그', 'NFR-10', AuditLogs, ScrollText],
     ['/admin/errors', '오류 이력', 'NFR-18', SystemErrors, ShieldAlert],
     ['/admin/retention', '개인정보 파기', 'NFR-08', Retention, Trash2],
@@ -546,13 +546,13 @@ function Shell({ user, logout, setUser }) {
             const open = collapsed || opened.has(g)
             return (
               <div key={g} className={`nav-sec${open ? ' open' : ''}`}>
-                <button type="button" className="nav-group" onClick={() => flip(g)} aria-expanded={open} disabled={collapsed}>
+                <button type="button" className="nav-group" onClick={() => flip(g)} aria-expanded={open} disabled={collapsed} aria-label={`${g} 메뉴 ${open ? '접기' : '펼치기'}`}>
                   <span>{g}</span><ChevronDown size={15} className="nav-chev" />
                 </button>
                 <div className="nav-items" inert={!open}>
                   <div>
                     {list.map(([to, label, , , I]) => (
-                      <NavLink key={to} to={to} end={to === '/'} data-tip={label}><I size={18} /><span>{label}</span></NavLink>
+                      <NavLink key={to} to={to} end={to === '/'} data-tip={label} aria-label={label}><I size={18} aria-hidden="true" /><span>{label}</span></NavLink>
                     ))}
                   </div>
                 </div>
@@ -566,9 +566,9 @@ function Shell({ user, logout, setUser }) {
             <div className="user-text"><b>{user.name}</b><small>{ROLE[user.role]}</small></div>
             <ChevronRight size={15} className="user-go" aria-hidden="true" />
           </button>
-          <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
-          <button className="side-btn" onClick={() => setBye(true)} data-tip="로그아웃"><LogOut size={17} /><span>로그아웃</span></button>
-          <button className="side-btn" onClick={toggle} data-tip="메뉴 펼치기">{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>메뉴 접기</span></button>
+          <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경" aria-label="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
+          <button className="side-btn" onClick={() => setBye(true)} data-tip="로그아웃" aria-label="로그아웃"><LogOut size={17} /><span>로그아웃</span></button>
+          <button className="side-btn" onClick={toggle} data-tip="메뉴 펼치기" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>메뉴 접기</span></button>
         </div>
       </aside>
       <div className="main">
@@ -577,7 +577,7 @@ function Shell({ user, logout, setUser }) {
           {cur && <div className="crumb">{cur[5]}<ChevronRight size={14} /><b>{cur[1]}</b></div>}
           <div className="spacer" />
           <ContextBar />
-          <button className="kbd-btn" onClick={() => setPal(true)}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
+          <button className="kbd-btn" onClick={() => setPal(true)} aria-label={`메뉴 검색 (${mac ? '⌘' : 'Ctrl'} K)`}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
           <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="화면 가리기 (자리 비움)" title="화면 가리기 · 자리 비움"><EyeOff size={19} /></button>
           <button className="icon-btn" onClick={() => setTour(loc.pathname)} aria-label="이 화면 안내 보기" title="이 화면 안내 보기"><CircleHelp size={19} /></button>
           <NavLink to="/notifications" className="icon-btn" aria-label={`알림${unread?.count ? ` ${unread.count}건` : ''}`}>

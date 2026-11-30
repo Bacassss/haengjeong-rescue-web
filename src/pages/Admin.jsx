@@ -94,13 +94,15 @@ export function Users() {
         <button className="btn primary" onClick={create}><Plus size={16} />계정 만들기</button>
       </PageHead>
       <Card>
-        <Table {...users} rows={users.data} onRow={edit} columns={[
+        {/* 행을 눌러 바로 수정 창이 열리면 권한을 잘못 바꾸기 쉬워, 수정은 버튼으로만 연다 */}
+        <Table {...users} rows={users.data} columns={[
           { key: 'name', label: '이름', render: (r) => <Person name={r.name} role={r.role} /> },
           { key: 'username', label: '아이디', render: (r) => <span className="mono">{r.username}</span> },
           { key: 'role', label: '역할', render: (r) => ROLE[r.role] },
           { key: 'scopes', label: '범위', render: (r) => showScopes(r.scopes, names) },
           { key: 'pii', label: '개인정보', render: (r) => (r.pii_access ? <Badge v="needs_review">출력 가능</Badge> : '-') },
           { key: 's', label: '상태', render: (r) => (r.locked ? <Badge v="rejected">잠김</Badge> : r.is_active ? <Badge v="active">사용</Badge> : <Badge v="exited">중지</Badge>) },
+          { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${r.name} 계정 수정`}>수정</button> },
         ]} />
       </Card>
       {modal}
@@ -113,8 +115,9 @@ export function Departments() {
   const list = useApi('/api/departments')
   const set = (d) => open({
     title: d ? '부서 이름 변경' : '부서 등록', initial: d || {},
+    // 이름을 바꿀 때 코드를 고치면 다른 부서가 새로 생기므로 코드는 잠근다
     fields: [
-      { name: 'project_code', label: '사업코드', required: true }, { name: 'department_code', label: '부서코드', required: true },
+      { name: 'project_code', label: '사업코드', required: true, disabled: !!d }, { name: 'department_code', label: '부서코드', required: true, disabled: !!d },
       { name: 'department_name', label: '부서 이름', required: true }, { ...REASON, required: false },
     ],
     onSubmit: async (v) => { await api.put(`/api/departments/${encodeURIComponent(v.project_code)}/${encodeURIComponent(v.department_code)}`, { name: v.department_name, reason: v.reason || null }); resetDeptNames(); list.reload() },
@@ -123,9 +126,10 @@ export function Departments() {
     <>
       <PageHead title="부서 관리" desc="사업·부서 코드에 이름을 붙입니다. 상단 선택 목록에 쓰입니다."><button className="btn primary" onClick={() => set(null)}><Plus size={16} />부서 등록</button></PageHead>
       <Card>
-        <Table {...list} rows={list.data} onRow={set} empty="등록된 부서가 없습니다." columns={[
+        <Table {...list} rows={list.data} empty="등록된 부서가 없습니다." columns={[
           { key: 'project_code', label: '사업' }, { key: 'department_code', label: '부서코드', render: (r) => <span className="mono">{r.department_code}</span> },
           { key: 'department_name', label: '부서 이름', render: (r) => <b>{r.department_name}</b> },
+          { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => set(r)} aria-label={`${r.department_name} 이름 변경`}>이름 변경</button> },
         ]} />
       </Card>
       {modal}
