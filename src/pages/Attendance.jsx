@@ -95,7 +95,7 @@ export default function Attendance() {
   }
 
   const early = (p) => open({
-    title: `${p.name} 조퇴`, fields: [{ name: 'early_leave_hours', label: '조퇴 시간', type: 'number', step: '0.5', required: true }, ...(p.rec ? [{ name: 'reason', label: '정정 사유 (마감 후 필수)' }] : [])],
+    title: `${p.name} 조퇴`, fields: [{ name: 'early_leave_hours', label: '일찍 퇴근한 시간', type: 'number', step: '0.5', required: true, hint: '예: 1.5 (시간 단위)' }, ...(p.rec ? [{ name: 'reason', label: '정정 사유 (마감 후 필수)' }] : [])],
     onSubmit: async (v) => {
       const body = { kind: 'early_leave', early_leave_hours: v.early_leave_hours }
       if (p.rec) await api.patch(`/api/attendance/${p.rec.id}`, { ...body, reason: v.reason || null })
@@ -138,7 +138,7 @@ export default function Attendance() {
   const saved = bulk && bulk.done - bulk.failed.length
   return (
     <>
-      <PageHead tag="FN-12" title="전자출석" desc="부서 담당자가 배치 범위 안의 참여자 출결을 하루 단위로 입력합니다." />
+      <PageHead tag="FN-12" title="전자출석" desc="우리 부서에 배치된 참여자의 출결을 날짜별로 입력합니다." />
       <Tabs value={tab} onChange={setTab} tabs={[['daily', '일별 입력'], ['monthly', '월별 집계']]} />
       <ErrorBox error={error || daily.error} />
       {bulk && (bulk.running
@@ -161,9 +161,9 @@ export default function Attendance() {
             // 같은 이름·같은 부서가 여럿 있어 주민번호 앞자리(생년월일·성별)로 구분한다
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
             { key: 'department_code', label: '부서' },
-            { key: 'contract_hours', label: '계약', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}h`) },
-            { key: 'st', label: '현재', render: (r) => (r.rec ? <Badge v={r.rec.kind} /> : <span className="muted">미입력</span>) },
-            { key: 'h', label: '인정 시간', num: true, render: (r) => r.rec?.recognized_hours ?? '-' },
+            { key: 'contract_hours', label: '계약', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}시간`) },
+            { key: 'st', label: '출결 상태', render: (r) => (r.rec ? <Badge v={r.rec.kind} /> : <span className="muted">미입력</span>) },
+            { key: 'h', label: '인정 근무시간', num: true, render: (r) => (r.rec ? `${num(r.rec.recognized_hours)}시간` : '-') },
             { key: 'a', label: '출결 입력', render: (r) => (
               <div className="actions">
                 {KINDS.map((k) => (
@@ -176,8 +176,8 @@ export default function Attendance() {
         <Card title={`${scope.work_month} 월별 집계`}>
           <Table {...monthly} rows={monthly.data} empty="이 달 출결 기록이 없습니다." columns={[
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={rrnByPid[r.participation_id]} /> }, { key: 'department_code', label: '부서' },
-            { key: 'work_days', label: '근무일', num: true }, { key: 'recognized_hours', label: '인정 시간', num: true, render: (r) => num(r.recognized_hours) },
-            { key: 'early_leave_hours', label: '조퇴 시간', num: true }, { key: 'annual_leave_days', label: '연차', num: true }, { key: 'absent_days', label: '결근', num: true },
+            { key: 'work_days', label: '근무일', num: true, render: (r) => `${num(r.work_days)}일` }, { key: 'recognized_hours', label: '인정 근무시간', num: true, render: (r) => `${num(r.recognized_hours)}시간` },
+            { key: 'early_leave_hours', label: '조퇴 시간', num: true, render: (r) => `${num(r.early_leave_hours)}시간` }, { key: 'annual_leave_days', label: '연차', num: true, render: (r) => `${num(r.annual_leave_days)}일` }, { key: 'absent_days', label: '결근', num: true, render: (r) => `${num(r.absent_days)}일` },
           ]} />
         </Card>
       )}

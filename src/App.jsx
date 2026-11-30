@@ -444,14 +444,14 @@ function Palette({ items, onClose }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-label="메뉴 검색">
-        <div className="palette-input"><Search size={18} /><input autoFocus placeholder="메뉴나 할 일로 이동 (예: 인건비, 계좌 변경, FN-05)" value={q} onChange={(e) => { setQ(e.target.value); setI(0) }} onKeyDown={key} /></div>
+        <div className="palette-input"><Search size={18} /><input autoFocus placeholder="메뉴나 할 일로 이동 (예: 인건비, 계좌 변경)" value={q} onChange={(e) => { setQ(e.target.value); setI(0) }} onKeyDown={key} /></div>
         <div className="palette-list" role="listbox">
           {!list.length && <div className="empty" style={{ padding: 24 }}>일치하는 메뉴가 없습니다.</div>}
           {list.map((it, n) => {
-            const [to, label, code, , I, g] = it
+            const [to, label, , , I, g] = it
             return (
               <div key={to + label} role="option" aria-selected={n === i} className={`palette-item${n === i ? ' on' : ''}`} onMouseEnter={() => setI(n)} onClick={() => go(it)}>
-                <I size={17} /><span>{label}</span><span className={`group${g === '추천' ? ' tip' : ''}`}>{g}</span><small>{code}</small>
+                <I size={17} /><span>{label}</span><span className={`group${g === '추천' ? ' tip' : ''}`}>{g}</span>
               </div>
             )
           })}
@@ -551,8 +551,8 @@ function Shell({ user, logout, setUser }) {
                 </button>
                 <div className="nav-items" inert={!open}>
                   <div>
-                    {list.map(([to, label, code, , I]) => (
-                      <NavLink key={to} to={to} end={to === '/'} data-tip={label} data-tip-sub={code}><I size={18} /><span>{label}</span><small>{code}</small></NavLink>
+                    {list.map(([to, label, , , I]) => (
+                      <NavLink key={to} to={to} end={to === '/'} data-tip={label}><I size={18} /><span>{label}</span></NavLink>
                     ))}
                   </div>
                 </div>

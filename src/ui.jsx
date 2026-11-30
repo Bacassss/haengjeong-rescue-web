@@ -30,7 +30,8 @@ export function useApi(path, params) {
 export const won = (v) => (v === null || v === undefined || v === '' ? '-' : `${Number(v).toLocaleString('ko-KR')}원`)
 export const num = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toLocaleString('ko-KR'))
 export const date = (v) => (v ? String(v).slice(0, 10) : '-')
-export const dt = (v) => (v ? new Date(v).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-')
+// 날짜·시각은 모든 화면에서 '2026-11-30 13:12' 한 가지로 표기한다
+export const dt = (v) => (v ? new Date(v).toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-')
 export const today = () => new Date().toLocaleDateString('sv-SE')
 export const thisMonth = () => today().slice(0, 7)
 // 월초에는 지난달 마감(제출·검증·계산·지급)이 진행 중이므로, 이 날짜까지는 지난달을 기본 업무월로 쓴다.
@@ -46,13 +47,13 @@ export const LABEL = {
   active: ['재직', 'green'], exited: ['퇴사', ''], waiting: ['대기', 'yellow'],
   draft: ['임시저장', ''], submitted: ['제출', 'blue'], approved: ['승인', 'green'], rejected: ['반려', 'red'],
   not_submitted: ['미제출', 'yellow'], overdue: ['기한 초과', 'red'],
-  confirmed: ['확정', 'green'], needs_review: ['확인 필요', 'yellow'], other_project: ['타 사업', ''],
-  awaiting_integration: ['연계 대기', 'yellow'], pending: ['처리 대기', 'blue'], completed: ['완료', 'green'], duplicate_resolved: ['중복 종결', ''],
+  confirmed: ['확정', 'green'], needs_review: ['확인 필요', 'yellow'], other_project: ['다른 사업분', ''],
+  awaiting_integration: ['외부 처리 대기', 'yellow'], pending: ['처리 대기', 'blue'], completed: ['완료', 'green'], duplicate_resolved: ['중복 종결', ''],
   calculated: ['계산 완료', 'blue'], payment_blocked: ['지급 차단', 'red'], paid: ['지급 완료', 'green'],
   present: ['출근', 'green'], early_leave: ['조퇴', 'yellow'], annual_leave: ['연차', 'blue'], absent: ['결근', 'red'],
   unsigned: ['미서명', 'yellow'], signed: ['서명 완료', 'green'], resign_required: ['재서명 필요', 'red'], unmatched: ['불일치', 'red'],
   stale: ['재계산 필요', 'red'], join: ['입사 정산', 'blue'], exit: ['퇴사 정산', ''],
-  matched: ['일치', 'green'], mismatched: ['불일치', 'red'], unreadable: ['미판독', 'yellow'],
+  matched: ['일치', 'green'], mismatched: ['불일치', 'red'], unreadable: ['인식 못 함', 'yellow'],
 }
 export const ROLE = {
   system_admin: '시스템 관리자', payroll_officer: '인건비 담당자', department_head: '부서장', department_staff: '부서 담당자', viewer: '조회자',
@@ -81,7 +82,7 @@ export function useUrlState(key, fallback = '') {
 }
 
 // 서버가 영어 코드로 주는 값의 한글 이름
-export const JOB_STATE = { PENDING: '대기 중', RECEIVED: '접수됨', STARTED: '판독 중', PROGRESS: '판독 중', RETRY: '다시 시도 중', SUCCESS: '완료', FAILURE: '실패', REVOKED: '취소됨' }
+export const JOB_STATE = { PENDING: '대기 중', RECEIVED: '접수됨', STARTED: '인식 중', PROGRESS: '인식 중', RETRY: '다시 시도 중', SUCCESS: '완료', FAILURE: '실패', REVOKED: '취소됨' }
 export const RECALC_REASON = {
   attendance_changed: '출결 변경', participation_changed: '참여 정보 변경', placement_changed: '부서 배치 변경',
   payroll_rule_changed: '계산 규칙 변경', insurance_changed: '보험료 변경', attendance_check_period_changed: '출결 확인 기간 변경',
@@ -172,11 +173,11 @@ export function Logo({ className = '' }) {
 }
 
 /* ---------- 레이아웃 조각 ---------- */
-export function PageHead({ tag, title, desc, children }) {
+// tag(기능 번호 FN-·NFR-)는 개발 문서용이라 사용자 화면에는 보이지 않게 한다. 화면 코드에는 대조용으로 남겨 둔다.
+export function PageHead({ title, desc, children }) {
   return (
     <div className="page-head">
       <div>
-        {tag && <span className="tag">{tag}</span>}
         <h1>{title}</h1>
         {desc && <p>{desc}</p>}
       </div>
