@@ -33,6 +33,14 @@ export const date = (v) => (v ? String(v).slice(0, 10) : '-')
 export const dt = (v) => (v ? new Date(v).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '-')
 export const today = () => new Date().toLocaleDateString('sv-SE')
 export const thisMonth = () => today().slice(0, 7)
+// 월초에는 지난달 마감(제출·검증·계산·지급)이 진행 중이므로, 이 날짜까지는 지난달을 기본 업무월로 쓴다.
+// 기준일은 마감 일정의 지급일(매월 15일)에 맞췄다.
+const CLOSING_DAY = 15
+const prevMonth = (m) => {
+  const [y, mo] = m.split('-').map(Number)
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`
+}
+export const defaultWorkMonth = () => (Number(today().slice(8, 10)) <= CLOSING_DAY ? prevMonth(thisMonth()) : thisMonth())
 
 export const LABEL = {
   active: ['재직', 'green'], exited: ['퇴사', ''], waiting: ['대기', 'yellow'],
@@ -495,7 +503,7 @@ export function Field({ f, value, onChange }) {
   )
 }
 
-// onSubmit(values) 가 성공하면 닫고, 반환 문자열을 토스트로 띄운다. fields가 비면 확인 대화상자.
+// onSubmit(values) 가 성공하면 닫고, 반환 문자열을 토스트로 띄운다(false면 띄우지 않음 — 화면이 직접 알릴 때). fields가 비면 확인 대화상자.
 export function FormModal({ title, fields = [], initial = {}, onSubmit, onClose, submitLabel = '저장', intro, cols, danger }) {
   const { toast } = useApp()
   const [values, setValues] = useState(initial)
@@ -507,7 +515,7 @@ export function FormModal({ title, fields = [], initial = {}, onSubmit, onClose,
     setError(null)
     try {
       const msg = await onSubmit(values)
-      toast(typeof msg === 'string' ? msg : '처리했습니다.')
+      if (msg !== false) toast(typeof msg === 'string' ? msg : '처리했습니다.')
       onClose()
     } catch (err) {
       setError(err)

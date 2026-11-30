@@ -46,7 +46,8 @@ export default function Validation() {
           </select>
         </div>}
       >
-        <Table {...issues} rows={issues.data} empty="오류가 없습니다." emptyHint="이 업무월 자료가 모든 검사를 통과했습니다."
+        <Table {...issues} rows={issues.data} empty="오류가 없습니다."
+          emptyHint={resolved === 'false' ? '해결하지 않은 오류가 없습니다. 아직 제출·취합된 자료가 없어도 오류는 0건으로 보이므로, 부서 제출 현황을 함께 확인하세요.' : '조건에 맞는 오류가 없습니다.'}
           columns={[...ISSUE_COLS, { key: 'department_code', label: '부서' }, {
             key: 'a', label: '', render: (r) => !r.is_resolved && (
               <div className="actions">
