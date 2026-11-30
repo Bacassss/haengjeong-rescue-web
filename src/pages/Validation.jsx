@@ -13,7 +13,7 @@ export default function Validation() {
   })
 
   const confirm = (i) => open({
-    title: '값을 두고 확인 처리',
+    title: '값을 고치지 않고 확인 처리',
     intro: `${i.person_name || ''} · ${i.title}`,
     fields: [REASON], submitLabel: '확인 처리',
     onSubmit: async (x) => { await api.post(`/api/validation/issues/${i.id}/confirm`, x); issues.reload() },
@@ -21,7 +21,7 @@ export default function Validation() {
 
   const fix = (i) => open({
     title: '항목 수정',
-    intro: `${i.person_name || ''} · ${i.field_label || i.field} (현재 ${i.actual_val ?? '빈 값'}${i.expected_val ? `, 기준 ${i.expected_val}` : ''}). 저장하면 관련 검사와 합계를 다시 실행합니다.`,
+    intro: `${i.person_name || ''} · ${i.field_label || i.field} (현재 ${i.actual_val ?? '빈 값'}${i.expected_val ? `, 맞는 값 ${i.expected_val}` : ''}). 저장하면 관련 검사와 합계를 다시 실행합니다.`,
     initial: { value: i.expected_val ?? i.actual_val ?? '' },
     fields: [{ name: 'value', label: '새 값', hint: '비우면 값을 지웁니다.' }, REASON],
     onSubmit: async (x) => {
@@ -33,7 +33,7 @@ export default function Validation() {
 
   return (
     <>
-      <PageHead tag="FN-05" title="검증 오류" desc="포털·엑셀·전자출석·OCR이 같은 규칙을 거칩니다. 차단 오류는 값을 고쳐야 하고, 확인 오류는 사유를 남겨 넘길 수 있습니다." />
+      <PageHead tag="FN-05" title="검증 오류" desc="제출·엑셀·출석·스캔 자료를 같은 기준으로 검사합니다. '반드시 수정' 오류는 값을 고쳐야 하고, '확인 후 진행' 오류는 사유를 남기고 넘어갈 수 있습니다." />
       <Card
         title={`오류 ${issues.data?.length ?? ''}건`}
         actions={<div className="filters">

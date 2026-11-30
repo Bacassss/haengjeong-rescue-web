@@ -76,7 +76,7 @@ export default function Participants() {
             { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="mono">{r.resident_num_masked}</span> },
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '참여 기간', render: (r) => `${date(r.start_date)} ~ ${r.end_date ? date(r.end_date) : ''}` },
-            { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}h`) },
+            { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}시간`) },
             { key: 'unit_wage', label: '시급', num: true, render: (r) => won(r.unit_wage) },
             { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
             {

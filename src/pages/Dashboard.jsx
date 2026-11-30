@@ -4,7 +4,7 @@ import ClosePipeline from './ClosePipeline'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleCheck, Check, FileSearch, Info, Sparkles, Inbox, Landmark, ListTodo, UserCheck, Users } from 'lucide-react'
-import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, num, today, useApi, useApp, useModal, won, useUrlState } from '../ui'
+import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState } from '../ui'
 
 // 업무월이 이번 달이면 오늘, 지난 달이면 그 달 말일 기준
 export const asOf = (month) => {
@@ -20,7 +20,7 @@ const LOG_TO = { 0: '/validation', 1: '/changes?field=bank_account&confirmed=fal
 function AgentLog({ snap }) {
   const { user } = useApp()
   const [log, setLog] = useState([])
-  const ack = (id) => setLog((l) => l.map((x) => (x.id === id ? { ...x, ack: `${user?.name || '담당자'} ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}` } : x)))
+  const ack = (id) => setLog((l) => l.map((x) => (x.id === id ? { ...x, ack: `${user?.name || '담당자'} ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}` } : x)))
   const open = log.filter((x) => x.chg && !x.ack).length
   const prev = useRef(null)
   useEffect(() => {
@@ -28,10 +28,10 @@ function AgentLog({ snap }) {
     const same = p && ['issues', 'blocking', 'subs', 'pending', 'current', 'bank'].every((k) => p[k] === snap[k])
     if (!snap || snap.key === p?.key || (same && Date.now() - p.t < 5000)) return // 같은 결과가 연달아 들어오면 한 번만
     snap.t = Date.now()
-    const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     const diff = (k) => p && p[k] !== snap[k]
     const add = [
-      { a: 0, text: `검증 오류 ${snap.issues}건 재확인 (반영 차단 ${snap.blocking}건)`, chg: diff('issues') || diff('blocking') },
+      { a: 0, text: `검증 오류 ${snap.issues}건 재확인 (계산을 막는 오류 ${snap.blocking}건)`, chg: diff('issues') || diff('blocking') },
       { a: 2, text: `부서 제출 ${snap.subs}건 상태 확인 · 승인 대기 ${snap.pending}건`, chg: diff('subs') || diff('pending') },
       { a: 1, text: `재직 ${snap.current}명 · 계좌 변경 미확인 ${snap.bank}명 대조`, chg: diff('current') || diff('bank') },
     ].map((x) => ({ ...x, time, id: Math.random() }))
@@ -60,7 +60,7 @@ function AgentLog({ snap }) {
   )
 }
 
-const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 // 내 확인 메모: 같은 문장(같은 수치)일 때만 유지된다. 수치가 바뀌면 다시 메모해야 한다.
 // 서버에 저장할 곳이 없어 이 브라우저에만 남는다. 다른 PC·다른 담당자에게는 보이지 않으므로 공식 확인 기록처럼 보이지 않게 한다.
 const OK_KEY = 'brief-ok'
@@ -116,10 +116,10 @@ function Briefing({ lines, at, month }) {
                 {!typing && (
                   <div className="ai-meta">
                     <button type="button" className={`cite${isOpen ? ' on' : ''}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : l.key)}>
-                      <FileSearch size={12} />{l.src}<span className="sep" />근거 {l.facts.length}
+                      <FileSearch size={12} />{l.src}<span className="sep" />근거 보기 ({l.facts.length})
                     </button>
                     {valid
-                      ? <span className="stamp" title={`${OK_HELP} (${new Date(stamp.at).toLocaleString('ko-KR')})`}><Check size={12} />내 메모 · 이 PC {hhmm(stamp.at)}</span>
+                      ? <span className="stamp" title={`${OK_HELP} (${dt(stamp.at)})`}><Check size={12} />내 메모 · 이 PC {hhmm(stamp.at)}</span>
                       : <button type="button" className="ok-btn" title={OK_HELP} onClick={() => confirm(l)}>{stamp ? '수치 바뀜 · 다시 메모' : '내 확인 메모'}</button>}
                   </div>
                 )}
@@ -189,7 +189,7 @@ export default function Dashboard() {
     noSubs && { key: 'nosubs', tone: due && dueDays < 0 ? 'red' : 'yellow', text: `${scope.work_month} 업무월에 접수된 부서 제출이 아직 없습니다. ${dueText}`, to: '/deadlines', cta: '마감 일정 보기',
       src: '부서 제출', why: '이 업무월에 부서 제출이 한 건도 없으면, 검증 오류가 0건이어도 정상으로 보지 않고 알립니다.', facts: [['접수된 제출', '0건'], ['제출 마감일', due || '미등록']] },
     blocking > 0 && { key: 'blocking', tone: 'red', text: `반영을 막는 검증 오류가 ${blocking}건 남아 있습니다. 해결하기 전에는 인건비를 확정할 수 없습니다.`, to: '/validation', cta: '오류 보기',
-      src: '검증 오류', why: '미해결 검증 오류 중 ‘반영 차단’으로 표시된 건이 1건이라도 있으면 알립니다.', facts: [['미해결 오류', `${issueN}건`], ['반영 차단', `${blocking}건`]] },
+      src: '검증 오류', why: '미해결 검증 오류 중 ‘계산을 막는 오류’로 표시된 건이 1건이라도 있으면 알립니다.', facts: [['미해결 오류', `${issueN}건`], ['반영 차단', `${blocking}건`]] },
     bank.data?.length > 0 && { key: 'bank', tone: 'red', text: `계좌 변경을 확인하지 않은 참여자가 ${bank.data.length}명 있습니다. 확인 전까지 급여 지급이 차단됩니다.`, to: '/changes?field=bank_account&confirmed=false', cta: '확인하기',
       src: '전월 대비 변경', why: '전월과 계좌가 달라졌는데 담당자가 아직 확인하지 않은 참여자를 셉니다. 확인 전에는 지급이 막힙니다.', facts: [['계좌 변경 미확인', `${bank.data.length}명`]] },
     pay.data?.recalculation_required_count > 0 && { key: 'recalc', tone: 'red', text: `원천 자료가 바뀌어 다시 계산해야 하는 급여가 ${pay.data.recalculation_required_count}건 있습니다.`, to: '/payroll?tab=people', cta: '재계산하기',
@@ -233,10 +233,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-4">
-        <Stat icon={Users} label="현재 재직" value={num(d?.personnel.current.value)} unit="명" loading={s.loading} hint={d?.personnel.current.definition} to="/participants" />
+        <Stat icon={Users} label="현재 재직" value={num(d?.personnel.current.value)} unit="명" loading={s.loading} hint={<span title={d?.personnel.current.definition}>오늘 근무 중인 참여자 수 ⓘ</span>} to="/participants" />
         <Stat icon={UserCheck} tone="green" label="이달 참여" value={num(d?.personnel.month_participants.value)} unit="명" loading={s.loading} hint={`퇴사 ${num(d?.personnel.exited.value)}명`} />
         <Stat icon={Inbox} tone="yellow" label="승인 대기 제출" value={pending} unit="건" attn={pending > 0} loading={subs.loading} hint={<>제출 포털에서 확인 <ArrowRight size={12} /></>} to="/submissions" />
-        <Stat icon={AlertOctagon} tone="gray" label="미해결 검증 오류" value={num(issues.data?.length)} unit="건" attn={blocking > 0} loading={issues.loading} hint={<>반영 차단 {blocking}건 <ArrowRight size={12} /></>} to="/validation" />
+        <Stat icon={AlertOctagon} tone="gray" label="미해결 검증 오류" value={num(issues.data?.length)} unit="건" attn={blocking > 0} loading={issues.loading} hint={<>계산을 막는 오류 {blocking}건 <ArrowRight size={12} /></>} to="/validation" />
       </div>
 
       <div className="grid grid-2" style={{ marginTop: 16 }}>
@@ -267,7 +267,7 @@ export default function Dashboard() {
 
       <div className="grid grid-4" style={{ marginTop: 16 }}>
         <Stat icon={ListTodo} label="처리 대기 업무" value={num(d?.workload.registered_pending_task_count)} unit="건" loading={s.loading} />
-        <Stat icon={ListTodo} tone="yellow" label="연계 대기 업무" value={num(d?.workload.awaiting_integration_task_count)} unit="건" loading={s.loading} />
+        <Stat icon={ListTodo} tone="yellow" label="외부 처리 대기 업무" value={num(d?.workload.awaiting_integration_task_count)} unit="건" loading={s.loading} />
         <Stat icon={CheckCircle2} tone="green" label="완료 업무" value={num(d?.workload.completed_task_count)} unit="건" loading={s.loading} />
         <Stat icon={Landmark} tone="gray" label="계좌 변경 미확인" value={num(bank.data?.length ?? 0)} unit="명" attn={bank.data?.length > 0} hint={bank.data?.length ? '확인 전까지 지급 차단' : '모두 확인됨'} to="/changes" />
       </div>
@@ -275,7 +275,7 @@ export default function Dashboard() {
       <Card
         title="업무 목록"
         count={items.data?.items?.length}
-        actions={<Seg label="상태" value={state} onChange={setState} options={[['unprocessed', '미처리'], ['pending', '처리 대기'], ['awaiting_integration', '연계 대기'], ['completed', '완료'], ['all', '전체']]} />}
+        actions={<Seg label="상태" value={state} onChange={setState} options={[['unprocessed', '미처리'], ['pending', '처리 대기'], ['awaiting_integration', '외부 처리 대기'], ['completed', '완료'], ['all', '전체']]} />}
       >
         <Table
           {...items}

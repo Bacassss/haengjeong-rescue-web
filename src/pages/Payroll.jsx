@@ -145,7 +145,7 @@ function People() {
       <Table {...list} rows={list.data} onRow={setSel} empty="대상자가 없습니다." columns={[
         { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
         { key: 'department_code', label: '부서' },
-        { key: 'contract_hours', label: '계약시간', num: true },
+        { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? '-' : `${r.contract_hours}시간`) },
         { key: 'unit_wage', label: '시급', num: true, render: (r) => won(r.unit_wage) },
         { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
       ]} />
@@ -197,8 +197,8 @@ function PayrollDetail({ p, onClose, onChanged }) {
         { name: 'unused_annual_leave_hours', label: '미사용 연차 정산 시간', type: 'number', step: '0.5', required: true },
         { name: 'worker_deductions', label: '근로자 공제액(원)', type: 'number', required: true },
         { name: 'employer_contributions', label: '기관 부담금(원)', type: 'number', required: true },
-        { name: 'annual_leave_opening_hours', label: '연차 기초 잔여 시간', type: 'number', step: '0.5' },
-        { name: 'annual_leave_earned_months', label: '만근 월 승인', type: 'select', required: true, options: [['0', '0'], ['1', '1']] },
+        { name: 'annual_leave_opening_hours', label: '월초 남은 연차 시간', type: 'number', step: '0.5' },
+        { name: 'annual_leave_earned_months', label: '이달 만근 여부', type: 'select', required: true, options: [['0', '아니요'], ['1', '예 (이달 만근, 연차 발생)']] },
         { name: 'zero_ok', label: '주휴 시간 또는 공제액이 0인 것이 맞습니다 (0으로 계산)', type: 'checkbox', full: true },
       ],
       submitLabel: '계산',
@@ -317,7 +317,7 @@ function Rules() {
         { key: 'wage_mode', label: '시급 방식', render: (r) => (r.wage_mode === 'fixed' ? `고정 ${won(r.hourly_wage)}` : '계약 시급') },
         { key: 'minimum_hourly_wage', label: '최저 시급', num: true, render: (r) => won(r.minimum_hourly_wage) },
         { key: 'annual_leave_days_per_month', label: '월 연차', num: true },
-        { key: 'revision', label: '개정', num: true },
+        { key: 'revision', label: '수정 횟수', num: true },
       ]} />
       {modal}
     </Card>

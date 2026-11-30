@@ -48,17 +48,15 @@ export default function Exports() {
 
   return (
     <>
-      <PageHead tag="FN-07 · FN-16" title="제출 양식 출력" desc={`공단·일모아·인사랑 제출 파일을 만듭니다. 기준: ${scope.project_code ? projName(depts, scope.project_code) : '사업 미선택'} · ${scope.work_month}`} />
+      <PageHead title="제출 양식 출력" desc={`공단·일모아·인사랑 제출 파일을 만듭니다. 기준: ${scope.project_code ? projName(depts, scope.project_code) : '사업 미선택'} · ${scope.work_month}`} />
       <Tabs value={tab} onChange={setTab} tabs={[['formats', '양식'], ['ex02', '자격 취득·상실 신고'], ['bulk', '일괄 등록 대상']]} />
       {tab === 'formats' && (
         <Card>
           <Table loading={ex.loading} error={ex.error} rows={formats} columns={[
-            { key: 'code', label: '코드', render: (r) => <span className="mono">{r.code}</span> },
-            { key: 'name', label: '양식', render: (r) => <><b>{r.name}</b> {!r.confirmed && <Badge v="needs_review">임시 양식</Badge>}</> },
+                        { key: 'name', label: '양식', render: (r) => <><b title={r.code}>{r.name.replace(/\s*\((EX|FN)[^)]*\)\s*$/, '')}</b> {!r.confirmed && <span title="공식 양식이 확정되기 전의 임시 양식입니다. 제출처 양식과 다를 수 있습니다."><Badge v="needs_review">임시 양식</Badge></span>}</> },
             { key: 'effective_year', label: '기준 연도' },
             { key: 'pii', label: '개인정보', render: (r) => (r.contains_pii ? <Badge v="rejected">주민번호 포함</Badge> : '-') },
-            { key: 'cols', label: '열', num: true, render: (r) => r.columns.length },
-            { key: 'a', label: '', render: (r) => <button className="btn sm primary" onClick={() => make(r)}>파일 만들기</button> },
+                        { key: 'a', label: '', render: (r) => <button className="btn sm primary" onClick={() => make(r)}>파일 만들기</button> },
           ]} />
         </Card>
       )}

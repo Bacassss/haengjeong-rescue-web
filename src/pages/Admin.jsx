@@ -121,7 +121,7 @@ export function Departments() {
   })
   return (
     <>
-      <PageHead title="부서" desc="사업·부서 코드에 이름을 붙입니다. 상단 선택 목록에 쓰입니다."><button className="btn primary" onClick={() => set(null)}><Plus size={16} />부서 등록</button></PageHead>
+      <PageHead title="부서 관리" desc="사업·부서 코드에 이름을 붙입니다. 상단 선택 목록에 쓰입니다."><button className="btn primary" onClick={() => set(null)}><Plus size={16} />부서 등록</button></PageHead>
       <Card>
         <Table {...list} rows={list.data} onRow={set} empty="등록된 부서가 없습니다." columns={[
           { key: 'project_code', label: '사업' }, { key: 'department_code', label: '부서코드', render: (r) => <span className="mono">{r.department_code}</span> },
@@ -215,7 +215,7 @@ export function SystemErrors() {
   const errs = useApi('/api/system-errors', { kind, limit: 50, offset })
   return (
     <>
-      <PageHead tag="NFR-18" title="오류 이력" desc="오류 메시지는 개인정보가 섞일 수 있어 종류와 코드 위치만 보입니다." />
+      <PageHead tag="NFR-18" title="오류 이력" desc="오류 메시지는 개인정보가 섞일 수 있어 종류와 코드 위치만 보입니다. 같은 오류가 반복되면 시각과 위치를 Back 담당자에게 알려 주세요." />
       <Card title="오류" actions={<select className="input sm" value={kind} onChange={(e) => { setOffset(0); setKind(e.target.value) }} aria-label="종류">
         <option value="">전체</option><option value="server_error">API 오류</option><option value="task_failure">작업 실패</option>
       </select>}>

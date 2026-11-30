@@ -61,7 +61,7 @@ export default function Settlements() {
 
   return (
     <>
-      <PageHead tag="FN-14" title="중도 입·퇴사 정산" desc="전자출석과 서버 급여 규칙으로 일할 근무급·주휴·미사용 연차를 계산합니다. 퇴사 정산 금액은 EX-02 상실 신고의 퇴사 월 보수가 됩니다." />
+      <PageHead tag="FN-14" title="중도 입·퇴사 정산" desc="전자출석과 서버 급여 규칙으로 일할 근무급·주휴·미사용 연차를 계산합니다. 퇴사 정산 금액은 4대보험 자격상실신고서의 퇴사 월 보수가 됩니다." />
       {!on && <div className="alert info">상단에서 사업을 선택하세요.</div>}
       <ErrorBox error={error} />
       {on && (
@@ -70,7 +70,7 @@ export default function Settlements() {
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} /> },
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '이달 근무 기간', render: (r) => `${date(r.period_start)} ~ ${date(r.period_end)}` },
-            { key: 'rep', label: '대체 관계', render: (r) => (r.replaces ? '대체 투입' : r.replaced_by ? '대체됨' : '-') },
+            { key: 'rep', label: '대체 관계', render: (r) => (r.replaces ? '대신 들어옴' : r.replaced_by ? '대신 나감(후임 있음)' : '-') },
             { key: 'join', label: '입사 정산', render: (r) => btn(r, 'join') || <span className="muted">-</span> },
             { key: 'exit', label: '퇴사 정산', render: (r) => btn(r, 'exit') || <span className="muted">-</span> },
           ]} />
@@ -90,7 +90,7 @@ function SettlementView({ p, kind, onClose }) {
       <ErrorBox error={s.error} />
       {d && (
         <>
-          {d.stale && <div className="alert warn">정산 뒤 참여 종료일이 바뀌었습니다. 다시 정산해야 EX-02에 쓸 수 있습니다.</div>}
+          {d.stale && <div className="alert warn">정산 뒤 참여 종료일이 바뀌었습니다. 다시 정산해야 4대보험 자격상실신고서에 쓸 수 있습니다.</div>}
           {d.snapshot.warnings.map((w) => <div key={w.code} className="alert info">{w.message}</div>)}
           <div className="grid grid-4" style={{ marginBottom: 16 }}>
             <Stat label="근무급" value={num(d.base_pay)} unit="원" hint={`${num(d.snapshot.worked_hours)}시간`} />
@@ -100,8 +100,8 @@ function SettlementView({ p, kind, onClose }) {
           </div>
           <div className="card">
             <Table rows={d.snapshot.weekly_holidays} empty="주휴 대상 주가 없습니다." columns={[
-              { key: 'week_start', label: '주 시작' }, { key: 'attribution_date', label: '귀속일' },
-              { key: 'sd', label: '소정근로일', num: true, render: (r) => r.scheduled_days.length },
+              { key: 'week_start', label: '주 시작' }, { key: 'attribution_date', label: '주휴 붙는 날' },
+              { key: 'sd', label: '근무하기로 한 날', num: true, render: (r) => r.scheduled_days.length },
               { key: 'qualified', label: '만근', render: (r) => (r.qualified ? <Badge v="completed">충족</Badge> : <Badge v="absent">미충족</Badge>) },
               { key: 'hours', label: '주휴 시간', num: true },
             ]} />
