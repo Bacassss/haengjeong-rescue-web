@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import PayrollBreakdown from './PayrollBreakdown'
-import { Alert, Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, clean, num, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState, label, RECALC_REASON } from '../ui'
+import { Alert, Badge, Card, ErrorBox, Modal, Person, PageHead, REASON, Stat, Table, Tabs, clean, num, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState, label, RECALC_REASON } from '../ui'
 
 const AMOUNT_COLS = [
   { key: 'base_pay', label: '기본급', num: true, render: (r) => won(r.base_pay) },
@@ -115,8 +115,7 @@ function Summary() {
           <button className="btn sm primary" disabled={running || people.loading} onClick={recalcAll}>지난 입력값으로 일괄 재계산</button>
         </>}>
           <Table loading={people.loading} rows={recalc} onRow={running ? undefined : setSel} empty="재계산 대상이 없습니다." columns={[
-            { key: 'name', label: '성명', render: (r) => <b>{r.name}</b> },
-            { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="mono">{r.resident_num_masked || '-'}</span> },
+            { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
             { key: 'department_code', label: '부서' },
           ]} />
         </Card>
@@ -144,7 +143,7 @@ function People() {
   return (
     <Card title="이달 근무 대상자" actions={<span className="muted">행을 눌러 계산 근거를 보고 계산합니다.</span>}>
       <Table {...list} rows={list.data} onRow={setSel} empty="대상자가 없습니다." columns={[
-        { key: 'name', label: '성명', render: (r) => <b>{r.name}</b> },
+        { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
         { key: 'department_code', label: '부서' },
         { key: 'contract_hours', label: '계약시간', num: true },
         { key: 'unit_wage', label: '시급', num: true, render: (r) => won(r.unit_wage) },

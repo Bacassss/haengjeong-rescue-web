@@ -28,6 +28,9 @@ export default function Attendance() {
   const daily = useApi(tab === 'daily' ? '/api/attendance/daily' : null, { ...q, work_date: day })
   const people = useApi(tab === 'daily' ? '/api/participants' : null, { ...q, as_of: day, status: 'active' })
   const monthly = useApi(tab === 'monthly' ? '/api/attendance/monthly' : null, { ...q, work_month: scope.work_month })
+  // 월별 집계에는 주민번호가 없어 같은 이름을 구분할 수 없으므로, 그달 참여자 목록과 맞춰 주민번호 앞자리를 붙인다
+  const monthPeople = useApi(tab === 'monthly' ? '/api/participants' : null, { ...q, work_month: scope.work_month })
+  const rrnByPid = Object.fromEntries((monthPeople.data || []).map((p) => [p.participation_id, p.resident_num_masked]))
 
   // 참여자 목록에 그날 기록을 합쳐 한 화면에서 입력
   const byPid = Object.fromEntries((daily.data || []).map((a) => [a.participation_id, a]))
@@ -155,7 +158,8 @@ export default function Attendance() {
             <button className="btn primary sm" disabled={running || !rows.some((r) => !r.rec)} onClick={markAll}>미입력자 전원 출근</button>
           </>}>
           <Table {...people} rows={rows} empty="이 날짜에 재직 중인 참여자가 없습니다." columns={[
-            { key: 'name', label: '성명', render: (r) => <Person name={r.name} /> },
+            // 같은 이름·같은 부서가 여럿 있어 주민번호 앞자리(생년월일·성별)로 구분한다
+            { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={r.resident_num_masked} /> },
             { key: 'department_code', label: '부서' },
             { key: 'contract_hours', label: '계약', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}h`) },
             { key: 'st', label: '현재', render: (r) => (r.rec ? <Badge v={r.rec.kind} /> : <span className="muted">미입력</span>) },
@@ -171,7 +175,7 @@ export default function Attendance() {
       ) : (
         <Card title={`${scope.work_month} 월별 집계`}>
           <Table {...monthly} rows={monthly.data} empty="이 달 출결 기록이 없습니다." columns={[
-            { key: 'name', label: '성명' }, { key: 'department_code', label: '부서' },
+            { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={rrnByPid[r.participation_id]} /> }, { key: 'department_code', label: '부서' },
             { key: 'work_days', label: '근무일', num: true }, { key: 'recognized_hours', label: '인정 시간', num: true, render: (r) => num(r.recognized_hours) },
             { key: 'early_leave_hours', label: '조퇴 시간', num: true }, { key: 'annual_leave_days', label: '연차', num: true }, { key: 'absent_days', label: '결근', num: true },
           ]} />
