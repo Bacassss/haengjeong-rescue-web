@@ -54,7 +54,7 @@ export default function Participants() {
 
   return (
     <>
-      <PageHead tag="FN-01" title="참여자 관리" desc="업무월에 근무하는 참여자와 부서 배치. 행을 누르면 개인 이력을 봅니다.">
+      <PageHead tag="FN-01" title="참여자 관리" desc="업무월에 근무하는 참여자와 부서 배치. 행을 누르면 개인 이력을 보고, 퇴사 처리도 그 창에서 합니다.">
         <button className="btn primary" onClick={register}><UserPlus size={16} />참여자 등록</button>
       </PageHead>
       <Card
@@ -68,7 +68,7 @@ export default function Participants() {
         <Table
           {...list}
           rows={list.data}
-          onRow={(r) => setPerson(r.person_id)}
+          onRow={(r) => setPerson(r)}
           empty="참여자가 없습니다."
           emptyHint="상단에서 사업·업무월을 확인하거나 참여자를 등록하세요."
           columns={[
@@ -76,27 +76,27 @@ export default function Participants() {
             { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="mono">{r.resident_num_masked}</span> },
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '참여 기간', render: (r) => `${date(r.start_date)} ~ ${r.end_date ? date(r.end_date) : ''}` },
-            { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}h`) },
+            { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}시간`) },
             { key: 'unit_wage', label: '시급', num: true, render: (r) => won(r.unit_wage) },
             { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
             {
               key: 'a', label: '', render: (r) => r.status !== 'exited' && (
                 <div className="actions" onClick={(e) => e.stopPropagation()}>
                   <button className="btn sm" onClick={() => transfer(r)}>부서 이동</button>
-                  <button className="btn sm danger" onClick={() => exit(r)}>퇴사</button>
                 </div>
               ),
             },
           ]}
         />
       </Card>
-      {person && <PersonDrawer id={person} onClose={() => setPerson(null)} onChanged={list.reload} />}
+      {/* 퇴사는 되돌리기 어려워 목록의 '부서 이동' 옆에서 빼고, 개인 이력 창 안에서만 하게 한다 */}
+      {person && <PersonDrawer id={person.person_id} row={person} onClose={() => setPerson(null)} onChanged={list.reload} onExit={() => { setPerson(null); exit(person) }} />}
       {modal}
     </>
   )
 }
 
-function PersonDrawer({ id, onClose, onChanged }) {
+function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
   const { user } = useApp()
   const [modal, open] = useModal()
   const [rrn, setRrn] = useState(null)
@@ -130,6 +130,7 @@ function PersonDrawer({ id, onClose, onChanged }) {
   return (
     <Modal title={d ? `${d.name} 개인 이력` : '개인 이력'} onClose={onClose} wide
       footer={d && <>
+        {row && row.status !== 'exited' && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={onExit} title="목록에서 고른 참여(사업·부서)를 퇴사 처리합니다">퇴사 처리</button>}
         {user.pii_access && <button className="btn" onClick={reveal}>주민번호 조회</button>}
         <button className="btn primary" onClick={edit}><Pencil size={15} />인적 정보 수정</button>
       </>}>

@@ -9,7 +9,7 @@ import {
 import { api, getToken, setToken } from './api'
 import { Intro, Tour, tourSeen } from './agents'
 import { JinjuScape } from './scape'
-import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, thisMonth, useApi, useApp, useDeptNames } from './ui'
+import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -50,7 +50,7 @@ const NAV = [
   ]],
   ['관리', [
     ['/admin/users', '계정·권한', 'NFR-09', Users, UserCog],
-    ['/admin/departments', '부서', '', Departments, Building2],
+    ['/admin/departments', '부서 관리', '', Departments, Building2],
     ['/admin/audit', '감사 로그', 'NFR-10', AuditLogs, ScrollText],
     ['/admin/errors', '오류 이력', 'NFR-18', SystemErrors, ShieldAlert],
     ['/admin/retention', '개인정보 파기', 'NFR-08', Retention, Trash2],
@@ -413,7 +413,7 @@ function ContextBar() {
       <span className="ctx-sep" />
       <div className="ctx-item">
         <label htmlFor="ctx-m">업무월</label>
-        <input id="ctx-m" type="month" value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || thisMonth() })} />
+        <input id="ctx-m" type="month" value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || defaultWorkMonth() })} />
       </div>
     </div>
   )
@@ -444,14 +444,14 @@ function Palette({ items, onClose }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-label="메뉴 검색">
-        <div className="palette-input"><Search size={18} /><input autoFocus placeholder="메뉴나 할 일로 이동 (예: 인건비, 계좌 변경, FN-05)" value={q} onChange={(e) => { setQ(e.target.value); setI(0) }} onKeyDown={key} /></div>
+        <div className="palette-input"><Search size={18} /><input autoFocus placeholder="메뉴나 할 일로 이동 (예: 인건비, 계좌 변경)" value={q} onChange={(e) => { setQ(e.target.value); setI(0) }} onKeyDown={key} /></div>
         <div className="palette-list" role="listbox">
           {!list.length && <div className="empty" style={{ padding: 24 }}>일치하는 메뉴가 없습니다.</div>}
           {list.map((it, n) => {
-            const [to, label, code, , I, g] = it
+            const [to, label, , , I, g] = it
             return (
               <div key={to + label} role="option" aria-selected={n === i} className={`palette-item${n === i ? ' on' : ''}`} onMouseEnter={() => setI(n)} onClick={() => go(it)}>
-                <I size={17} /><span>{label}</span><span className={`group${g === '추천' ? ' tip' : ''}`}>{g}</span><small>{code}</small>
+                <I size={17} /><span>{label}</span><span className={`group${g === '추천' ? ' tip' : ''}`}>{g}</span>
               </div>
             )
           })}
@@ -546,13 +546,13 @@ function Shell({ user, logout, setUser }) {
             const open = collapsed || opened.has(g)
             return (
               <div key={g} className={`nav-sec${open ? ' open' : ''}`}>
-                <button type="button" className="nav-group" onClick={() => flip(g)} aria-expanded={open} disabled={collapsed}>
+                <button type="button" className="nav-group" onClick={() => flip(g)} aria-expanded={open} disabled={collapsed} aria-label={`${g} 메뉴 ${open ? '접기' : '펼치기'}`}>
                   <span>{g}</span><ChevronDown size={15} className="nav-chev" />
                 </button>
                 <div className="nav-items" inert={!open}>
                   <div>
-                    {list.map(([to, label, code, , I]) => (
-                      <NavLink key={to} to={to} end={to === '/'} data-tip={label} data-tip-sub={code}><I size={18} /><span>{label}</span><small>{code}</small></NavLink>
+                    {list.map(([to, label, , , I]) => (
+                      <NavLink key={to} to={to} end={to === '/'} data-tip={label} aria-label={label}><I size={18} aria-hidden="true" /><span>{label}</span></NavLink>
                     ))}
                   </div>
                 </div>
@@ -566,9 +566,9 @@ function Shell({ user, logout, setUser }) {
             <div className="user-text"><b>{user.name}</b><small>{ROLE[user.role]}</small></div>
             <ChevronRight size={15} className="user-go" aria-hidden="true" />
           </button>
-          <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
-          <button className="side-btn" onClick={() => setBye(true)} data-tip="로그아웃"><LogOut size={17} /><span>로그아웃</span></button>
-          <button className="side-btn" onClick={toggle} data-tip="메뉴 펼치기">{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>메뉴 접기</span></button>
+          <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경" aria-label="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
+          <button className="side-btn" onClick={() => setBye(true)} data-tip="로그아웃" aria-label="로그아웃"><LogOut size={17} /><span>로그아웃</span></button>
+          <button className="side-btn" onClick={toggle} data-tip="메뉴 펼치기" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>메뉴 접기</span></button>
         </div>
       </aside>
       <div className="main">
@@ -577,7 +577,7 @@ function Shell({ user, logout, setUser }) {
           {cur && <div className="crumb">{cur[5]}<ChevronRight size={14} /><b>{cur[1]}</b></div>}
           <div className="spacer" />
           <ContextBar />
-          <button className="kbd-btn" onClick={() => setPal(true)}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
+          <button className="kbd-btn" onClick={() => setPal(true)} aria-label={`메뉴 검색 (${mac ? '⌘' : 'Ctrl'} K)`}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
           <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="화면 가리기 (자리 비움)" title="화면 가리기 · 자리 비움"><EyeOff size={19} /></button>
           <button className="icon-btn" onClick={() => setTour(loc.pathname)} aria-label="이 화면 안내 보기" title="이 화면 안내 보기"><CircleHelp size={19} /></button>
           <NavLink to="/notifications" className="icon-btn" aria-label={`알림${unread?.count ? ` ${unread.count}건` : ''}`}>
@@ -619,14 +619,16 @@ export default function App() {
   const [booting, setBooting] = useState(!!getToken())
   const [toasts, setToasts] = useState([])
   const [scope, setScopeState] = useState(() => ({
-    project_code: '', department_code: '', ...JSON.parse(localStorage.getItem('scope') || '{}'), work_month: thisMonth(),
+    project_code: '', department_code: '', ...JSON.parse(localStorage.getItem('scope') || '{}'), work_month: defaultWorkMonth(),
   }))
   const setScope = (s) => { setScopeState(s); localStorage.setItem('scope', JSON.stringify({ project_code: s.project_code, department_code: s.department_code })) }
 
-  const toast = useCallback((msg, type) => {
+  // action: { label, run } 을 주면 알림 안에 버튼을 띄운다(예: 되돌리기). 누를 시간을 주려고 조금 더 오래 보여 준다.
+  const toast = useCallback((msg, type, action) => {
     const id = Math.random()
-    setToasts((t) => [...t, { id, msg, type }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500)
+    const close = () => setToasts((t) => t.filter((x) => x.id !== id))
+    setToasts((t) => [...t, { id, msg, type, action: action && { ...action, run: () => { close(); action.run() } } }])
+    setTimeout(close, action ? 8000 : 3500)
   }, [])
 
   const [bootErr, setBootErr] = useState(null)
@@ -663,7 +665,7 @@ export default function App() {
   return (
     <AppCtx.Provider value={ctx}>
       {body}
-      <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className={`toast ${t.type || ''}`} role={t.type === 'error' ? 'alert' : 'status'}>{t.type === 'error' ? <XCircle size={18} /> : <CheckCircle2 size={18} />}{t.msg}</div>)}</div>
+      <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className={`toast ${t.type || ''}`} role={t.type === 'error' ? 'alert' : 'status'}>{t.type === 'error' ? <XCircle size={18} /> : <CheckCircle2 size={18} />}<span>{t.msg}</span>{t.action && <button type="button" className="toast-act" onClick={t.action.run}>{t.action.label}</button>}</div>)}</div>
     </AppCtx.Provider>
   )
 }

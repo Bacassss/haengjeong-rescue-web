@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { Upload } from 'lucide-react'
 import { api, form } from '../api'
-import { Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, dt, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+import { Link } from 'react-router-dom'
+import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Stat, Table, Tabs, dt, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+
+// 검증 오류의 항목 이름은 엑셀 머리글 그대로 온다. 화면의 다른 곳과 같은 말로 보여 준다.
+const FIELD_NAME = { '청구 계': '청구 합계', '공제 계': '공제 합계', 계좌입금액: '실지급액' }
 
 export default function Submissions() {
   const { scope, toast } = useApp()
@@ -25,16 +29,21 @@ export default function Submissions() {
       const r = await api.post('/api/submissions/draft/upload', form(v))
       list.reload()
       setSel(r.submission_id)
-      return `v${r.version.version} 임시저장 완료 · 차단 오류 ${r.blocking_issues}건`
+      return `${r.version.version}차 임시저장 완료 · 반드시 수정할 오류 ${r.blocking_issues}건`
     },
   })
 
   return (
     <>
-      <PageHead tag="FN-09 · FN-10" title="부서 제출 포털" desc="부서 담당자가 월별 인건비 자료를 제출하고 부서장이 승인·반려합니다.">
+      <PageHead title="부서 제출 포털" desc="부서 담당자가 월별 인건비 자료를 제출하고 부서장이 승인·반려합니다.">
         <button className="btn" onClick={() => api.download('/api/submissions/template').catch((e) => toast(e.message, 'error'))}>표준 양식 받기</button>
         <button className="btn primary" onClick={upload}><Upload size={16} />양식 업로드</button>
       </PageHead>
+      {/* 엑셀을 올리는 곳이 두 군데라 어느 쪽을 써야 하는지 헷갈리지 않게 용도를 나눠 알린다 */}
+      <Alert type="info">
+        <b>이 화면은 부서가 직접 제출할 때 씁니다.</b> 부서 담당자가 <b>표준 양식</b>을 받아 채워 올리고 제출하면, 부서장이 승인·반려합니다.{'\n'}
+        부서가 표준 양식이 아닌 <b>자체 산출내역 엑셀</b>을 보내 왔다면, 인건비 담당자가 <Link to="/ingest">엑셀 취합</Link>에서 읽어 반영합니다. 같은 달·같은 부서 자료를 두 곳에 모두 올리면 중복 반영 오류가 날 수 있습니다.
+      </Alert>
       <Card title="제출 접수 현황">
         <Table
           {...list}
@@ -45,7 +54,7 @@ export default function Submissions() {
           columns={[
             { key: 'department_code', label: '부서' },
             { key: 'work_month', label: '업무월' },
-            { key: 'v', label: '최신 버전', render: (r) => `v${r.latest.version}` },
+            { key: 'v', label: '최신 차수', render: (r) => `${r.latest.version}차` },
             { key: 's', label: '상태', render: (r) => <Badge v={r.latest.status} /> },
             { key: 'rows', label: '인원', num: true, render: (r) => num(r.rows) },
             { key: 'open_issues', label: '미해결 오류', num: true, render: (r) => (r.open_issues ? <Badge v="x"><span style={{ color: 'var(--danger)' }}>{r.open_issues}</span></Badge> : 0) },
@@ -62,7 +71,7 @@ export default function Submissions() {
 const ROW_COLS = [
   { key: 'name', label: '성명' },
   { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="mono">{r.resident_num_masked || '-'}</span> },
-  { key: 'full_days', label: '만근일', num: true },
+  { key: 'full_days', label: '만근일', num: true, render: (r) => `${num(r.full_days)}일` },
   { key: 'claim_total', label: '청구액', num: true, render: (r) => won(r.claim_total) },
   { key: 'deduction_total', label: '공제액', num: true, render: (r) => won(r.deduction_total) },
   { key: 'net_pay', label: '실지급액', num: true, render: (r) => won(r.net_pay) },
@@ -70,12 +79,12 @@ const ROW_COLS = [
 ]
 
 export const ISSUE_COLS = [
-  { key: 'title', label: '오류', render: (r) => <><Badge v={r.blocking ? 'rejected' : 'needs_review'}>{r.blocking ? '차단' : '확인'}</Badge> {r.title}</> },
+  { key: 'title', label: '오류', render: (r) => <><Badge v={r.blocking ? 'rejected' : 'needs_review'}>{r.blocking ? '반드시 수정' : '확인 후 진행'}</Badge> {r.title}</> },
   { key: 'person_name', label: '대상자' },
-  { key: 'field_label', label: '항목' },
+  { key: 'field_label', label: '항목', render: (r) => FIELD_NAME[r.field_label] ?? r.field_label ?? '-' },
   { key: 'actual_val', label: '입력값' },
-  { key: 'expected_val', label: '기준값' },
-  { key: 'src', label: '원본 위치', render: (r) => (r.source.row_index ? `${r.source.sheet_name || ''} ${r.source.row_index}행` : '-') },
+  { key: 'expected_val', label: '맞는 값' },
+  { key: 'src', label: '엑셀 위치', render: (r) => (r.source.row_index ? `${r.source.sheet_name || ''} ${r.source.row_index}행` : '-') },
   { key: 'res', label: '상태', render: (r) => (r.is_resolved ? <Badge v="completed">해결</Badge> : <Badge v="needs_review">미해결</Badge>) },
 ]
 
@@ -129,14 +138,16 @@ function SubmissionDetail({ id, onClose, onChanged }) {
     <Modal wide title={sub.data ? `${depts?.get(sub.data.department_code) ?? sub.data.department_code} · ${sub.data.work_month} 제출` : '제출'} onClose={onClose}
       footer={d && latest && <>
         {status === 'draft' && <button className="btn" onClick={attach}>공문 첨부</button>}
-        {status === 'draft' && <button className="btn primary" disabled={d.blocking_issues > 0} title={d.blocking_issues ? '차단 오류를 먼저 해결하세요' : ''}
+        {/* 버튼 이름은 "제출"로 두고, 제출할 수 없는 이유는 버튼 옆 문구로 알린다 */}
+        {status === 'draft' && d.blocking_issues > 0 && <span className="muted">반드시 수정할 오류를 먼저 해결하세요</span>}
+        {status === 'draft' && <button className="btn primary" disabled={d.blocking_issues > 0}
           onClick={() => act(() => api.post(`/api/submissions/${id}/submit`))}>제출</button>}
         {status === 'submitted' && canApprove && <><button className="btn danger" onClick={reject}>반려</button><button className="btn primary" onClick={approve}>승인</button></>}
       </>}>
       <ErrorBox error={error || sub.error || detail.error} />
       <div className="filters" style={{ marginBottom: 16 }}>
-        <select className="input sm" value={v || ''} onChange={(e) => setVer(Number(e.target.value))} aria-label="버전">
-          {versions.map((x) => <option key={x.version} value={x.version}>v{x.version} · {x.status}</option>)}
+        <select className="input sm" value={v || ''} onChange={(e) => setVer(Number(e.target.value))} aria-label="제출 차수">
+          {versions.map((x) => <option key={x.version} value={x.version}>{x.version}차 · {LABEL[x.status]?.[0] ?? x.status}</option>)}
         </select>
         {d && <Badge v={status} />}
         {d?.version.locked && <Badge v="x">잠김</Badge>}
@@ -144,7 +155,7 @@ function SubmissionDetail({ id, onClose, onChanged }) {
       </div>
       {d && (
         <>
-          {d.blocking_issues > 0 && <div className="alert warn">차단 오류 {d.blocking_issues}건이 남아 있어 제출할 수 없습니다. 양식을 고쳐 다시 업로드하거나 검증 오류 화면에서 수정하세요.</div>}
+          {d.blocking_issues > 0 && <div className="alert warn">반드시 수정할 오류 {d.blocking_issues}건이 남아 있어 제출할 수 없습니다. 양식을 고쳐 다시 업로드하거나 검증 오류 화면에서 수정하세요.</div>}
           <div className="grid grid-4" style={{ marginBottom: 16 }}>
             <Stat label="인원" value={num(d.totals.count)} unit="명" />
             <Stat label="청구 합계" value={num(d.totals.claim_total)} unit="원" />
@@ -171,7 +182,7 @@ function SubmissionDetail({ id, onClose, onChanged }) {
                   { key: 'name', label: '성명' },
                   { key: 'doc_type', label: '문서', render: (r) => (r.doc_type === 'payment_claim' ? '청구서' : '근무확인서') },
                   { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
-                  { key: 'doc_version', label: '문서 버전' },
+                  { key: 'doc_version', label: '문서 차수' },
                   { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => api.download(`/api/signatures/versions/${d.version.id}/rows/${r.row_id}/${r.doc_type}/pdf`)}>PDF</button> },
                 ]} />
               </>
