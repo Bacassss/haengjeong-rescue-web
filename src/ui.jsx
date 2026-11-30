@@ -470,7 +470,7 @@ export function Dropzone({ value, onChange, accept, required, id }) {
 
 // field: { name, label, type?, required?, options?: [[value,label]], hint?, full?, placeholder? }
 export function Field({ f, value, onChange }) {
-  const common = { id: f.name, name: f.name, required: f.required, className: 'input', placeholder: f.placeholder }
+  const common = { id: f.name, name: f.name, required: f.required, disabled: f.disabled, className: 'input', placeholder: f.placeholder }
   let input
   if (f.type === 'select') {
     input = (
