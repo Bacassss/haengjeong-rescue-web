@@ -4,14 +4,42 @@ import { api } from '../api'
 import { Badge, Person, Card, PageHead, REASON, ROLE, Stat, Table, dt, num, useApi, useModal, useUrlState, resetDeptNames, useDeptNames, projName } from '../ui'
 
 const ROLE_OPTS = Object.entries(ROLE)
-// "P1:D1, P2" ↔ [{project_code, department_code}]
-const parseScopes = (s = '') => s.split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
-  const [project_code, department_code] = x.split(':')
-  return { project_code: project_code || null, department_code: department_code || null }
-})
-// names를 주면 부서를 이름으로 보여준다 (수정 폼은 코드 형식 그대로)
-const showScopes = (sc, names) => (sc.length ? sc.map((s) => [s.project_code ? (names ? projName(names, s.project_code) : s.project_code) : '전체', names?.get(s.department_code) ?? s.department_code].filter(Boolean).join(names ? ' · ' : ':')).join(', ') : '전체')
-const SCOPE_HINT = '사업:부서 형식, 쉼표로 구분. 예) P01 (사업 전체), P01:D03 (부서). 비우면 전체'
+// 목록에 이름이 있는 부서면 이름으로, 없으면(잘못 저장된 코드) 그렇다고 표시한다
+const deptLabel = (names, code) => names?.get(code) ?? `${code}(목록에 없음)`
+const showScopes = (sc, names) => (sc.length ? sc.map((s) => [s.project_code ? projName(names, s.project_code) : '전체', s.department_code && deptLabel(names, s.department_code)].filter(Boolean).join(' · ')).join(', ') : '전체')
+
+// 담당 범위는 코드를 직접 치지 않고 사업·부서 목록에서 체크해서 고른다.
+// 값 키: 'sc_all'(제한 없음), 'sc|사업코드|'(사업 전체), 'sc|사업코드|부서코드'(부서)
+const scKey = (s) => `sc|${s.project_code || ''}|${s.department_code || ''}`
+const scopeFields = (names, current = []) => {
+  const projects = [...new Set([...(names?.projects?.list || []).map((p) => p.project_code), ...(names?.list || []).map((d) => d.project_code)])].sort()
+  const fields = [
+    { name: 'sc_all', label: '전체 사업·부서 (제한 없음)', type: 'checkbox', full: true },
+    ...projects.flatMap((p) => [
+      { name: scKey({ project_code: p }), label: `${projName(names, p)} · 사업 전체`, type: 'checkbox', full: true },
+      ...(names?.list || []).filter((d) => d.project_code === p).map((d) => ({ name: scKey(d), label: `　└ ${d.department_name}`, type: 'checkbox' })),
+    ]),
+  ]
+  // 이미 저장된 범위 중 목록에 없는 것(예: 잘못된 부서 코드)도 체크박스로 보여 줘서 지울 수 있게 한다
+  const known = new Set(fields.map((f) => f.name))
+  const unknown = current.filter((s) => !known.has(scKey(s)))
+  return [...fields, ...unknown.map((s) => ({ name: scKey(s), label: `목록에 없는 범위: ${s.project_code || '전체'} · ${s.department_code || '사업 전체'}`, type: 'checkbox', full: true }))]
+}
+const scopeInitial = (scopes) => (scopes.length ? Object.fromEntries(scopes.map((s) => [scKey(s), true])) : { sc_all: true })
+const readScopes = (v) => {
+  if (v.sc_all) return []
+  const picked = Object.keys(v).filter((k) => k.startsWith('sc|') && v[k]).map((k) => {
+    const [, p, d] = k.split('|')
+    return { project_code: p || null, department_code: d || null }
+  })
+  // 사업 전체를 골랐으면 그 사업의 부서 범위는 겹치므로 뺀다
+  const whole = new Set(picked.filter((s) => !s.department_code).map((s) => s.project_code))
+  const out = picked.filter((s) => !s.department_code || !whole.has(s.project_code))
+  // 아무것도 고르지 않으면 서버는 '전체'로 본다. 실수로 모든 자료가 열리지 않게 직접 고르게 한다.
+  if (!out.length) throw new Error('담당 범위를 하나 이상 고르세요. 제한 없이 모두 보게 하려면 "전체 사업·부서 (제한 없음)"을 체크하세요.')
+  return out
+}
+const SCOPE_INTRO = '담당 범위: 사업 전체 또는 부서를 체크하세요. "전체 사업·부서"를 체크하면 다른 선택과 관계없이 모든 자료를 봅니다.'
 
 export function Users() {
   const names = useDeptNames()
@@ -20,38 +48,45 @@ export function Users() {
 
   const create = () => open({
     title: '계정 만들기', cols: true,
-    intro: '처음 로그인할 때 비밀번호를 바꾸도록 요구됩니다.',
+    intro: `처음 로그인할 때 비밀번호를 바꾸도록 요구됩니다.\n${SCOPE_INTRO}`,
     initial: { role: 'department_staff' },
     fields: [
       { name: 'username', label: '아이디', required: true }, { name: 'name', label: '이름', required: true },
       { name: 'password', label: '초기 비밀번호', type: 'password', required: true, hint: '8자 이상' },
       { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
-      { name: 'scopes', label: '담당 범위', full: true, hint: SCOPE_HINT },
       { name: 'pii_access', label: '개인정보 출력 권한 (주민번호 조회·출력)', type: 'checkbox', full: true },
-    ],
-    onSubmit: async (v) => { await api.post('/api/users', { ...v, pii_access: !!v.pii_access, scopes: parseScopes(v.scopes) }); users.reload() },
-  })
-
-  const edit = (u) => open({
-    title: `${u.name} (${u.username})`, cols: true,
-    initial: { name: u.name, role: u.role, scopes: showScopes(u.scopes).replace('전체', ''), pii_access: u.pii_access, is_active: u.is_active },
-    fields: [
-      { name: 'name', label: '이름' }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
-      { name: 'scopes', label: '담당 범위', full: true, hint: SCOPE_HINT },
-      { name: 'password', label: '비밀번호 초기화', type: 'password', hint: '입력하면 다음 로그인 때 변경을 요구합니다.' },
-      { name: 'pii_access', label: '개인정보 출력 권한', type: 'checkbox' },
-      { name: 'is_active', label: '계정 사용', type: 'checkbox' },
-      u.locked && { name: 'unlock', label: '잠금 해제', type: 'checkbox', full: true },
-      { ...REASON, required: false },
+      ...scopeFields(names),
     ],
     onSubmit: async (v) => {
-      await api.patch(`/api/users/${u.id}`, {
-        name: v.name, role: v.role, scopes: parseScopes(v.scopes), pii_access: !!v.pii_access, is_active: !!v.is_active,
-        password: v.password || null, locked: v.unlock ? false : null, reason: v.reason || null,
-      })
+      await api.post('/api/users', { username: v.username, name: v.name, password: v.password, role: v.role, pii_access: !!v.pii_access, scopes: readScopes(v) })
       users.reload()
     },
   })
+
+  const edit = (u) => {
+    const unknown = scopeFields(names, u.scopes).filter((f) => f.label.startsWith('목록에 없는 범위'))
+    open({
+      title: `${u.name} (${u.username})`, cols: true,
+      intro: [SCOPE_INTRO, unknown.length ? `목록에 없는 범위가 ${unknown.length}개 있습니다. 잘못 저장된 범위라면 체크를 풀고 맞는 부서를 고르세요.` : null].filter(Boolean).join('\n'),
+      initial: { name: u.name, role: u.role, pii_access: u.pii_access, is_active: u.is_active, ...scopeInitial(u.scopes) },
+      fields: [
+        { name: 'name', label: '이름' }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
+        { name: 'password', label: '비밀번호 초기화', type: 'password', hint: '입력하면 다음 로그인 때 변경을 요구합니다.' },
+        { name: 'pii_access', label: '개인정보 출력 권한', type: 'checkbox' },
+        { name: 'is_active', label: '계정 사용', type: 'checkbox' },
+        u.locked && { name: 'unlock', label: '잠금 해제', type: 'checkbox', full: true },
+        ...scopeFields(names, u.scopes),
+        { ...REASON, required: false },
+      ],
+      onSubmit: async (v) => {
+        await api.patch(`/api/users/${u.id}`, {
+          name: v.name, role: v.role, scopes: readScopes(v), pii_access: !!v.pii_access, is_active: !!v.is_active,
+          password: v.password || null, locked: v.unlock ? false : null, reason: v.reason || null,
+        })
+        users.reload()
+      },
+    })
+  }
 
   return (
     <>
@@ -98,24 +133,75 @@ export function Departments() {
   )
 }
 
+// 감사 로그의 행위·대상 코드를 읽을 수 있는 이름으로 바꾼다. 목록에 없는 코드는 그대로 보여 준다.
+const AUDIT_ACTION = {
+  'attendance.create': '출결 입력', 'attendance.update': '출결 수정', 'change.confirm': '전월 대비 변경 확인', 'change.detect': '전월 대비 변경 감지',
+  'deadline.create': '마감 일정 등록', 'deadline.update': '마감 일정 수정', 'agency_deadline.create': '기관 마감 등록',
+  'export.file': '제출 양식 파일 생성', 'export_format.settings': '양식 설정 변경', 'ingest.cancel': '엑셀 반영 취소', 'ingest.commit': '엑셀 반영',
+  'insurance.confirm': '4대보험 귀속 확정', 'insurance.reclassify': '4대보험 타 사업 분리', 'insurance.upload': '4대보험 고지 업로드', 'insurance.workplace': '사업장 연결 변경',
+  'insurance_report.mark': '자격 신고 완료 표시', 'notification.read': '알림 읽음', 'ocr.original.read': '스캔 원본 열람', 'ocr.upload': '스캔 출석부 업로드',
+  'participation.create': '참여자 등록', 'participation.exit': '퇴사 처리', 'participation.replacement': '대체 인력 연결', 'participation.transfer': '부서 이동',
+  'payroll.calculate': '인건비 계산', 'payroll.recalculate_after_payment': '지급 후 재계산', 'payroll_rule.create': '계산 규칙 등록',
+  'person.resident_num.view': '주민번호 조회', 'person.update': '인적 정보 수정', 'retention.purge': '개인정보 파기', 'settlement.calculate': '중도 입·퇴사 정산',
+  'signed_document.download': '서명 문서 내려받기', 'signed_document.upload': '서명 문서 올리기', 'signed_document.void': '서명 문서 무효 처리',
+  'submission.approve': '제출 승인', 'submission.draft.save': '제출 임시저장', 'submission.official_doc.attach': '공문 첨부', 'submission.reject': '제출 반려', 'submission.submit': '제출',
+  'submitted_row.update': '제출 행 수정', 'user.create': '계정 생성', 'user.lock': '계정 잠금', 'user.update': '계정 수정',
+}
+const AUDIT_TARGET = {
+  attendance: '출결', change_detection: '전월 대비 변경', deadline_schedule: '마감 일정', agency_deadline: '기관 마감', data_source_file: '올린 파일',
+  export_file: '제출 양식 파일', export_format: '제출 양식', insurance_record: '4대보험 고지', insurance_report: '자격 신고', insurance_workplace: '사업장',
+  mid_term_settlement: '중도 정산', monthly_payroll: '월 급여', notification: '알림', ocr_result: '스캔 판독 결과', participation: '참여', participation_replacement: '대체 인력',
+  payroll_rule_setting: '계산 규칙', person: '인적 정보', signed_document: '서명 문서', submission: '부서 제출', submission_version: '제출 버전', submitted_row: '제출 행',
+  user_account: '계정', validation_issue: '검증 오류', work_item: '업무',
+}
+const showVal = (x) => (x === undefined ? '-' : x === null ? '(비어 있음)' : typeof x === 'object' ? JSON.stringify(x) : String(x))
+// 바뀐 항목만 전·후로 나란히 보여 준다
+function AuditChange({ before, after }) {
+  const keys = [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
+  const changed = keys.filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]))
+  if (!changed.length) return <span className="muted">-</span>
+  return (
+    <details>
+      <summary className="muted">{changed.length}개 항목</summary>
+      <table className="audit-chg">
+        <thead><tr><th>항목</th><th>전</th><th>후</th></tr></thead>
+        <tbody>{changed.map((k) => <tr key={k}><td className="mono">{k}</td><td>{showVal(before?.[k])}</td><td><b>{showVal(after?.[k])}</b></td></tr>)}</tbody>
+      </table>
+    </details>
+  )
+}
+
 export function AuditLogs() {
   const [f, setF] = useState({ target_type: '', target_id: '' })
   const [offset, setOffset] = useState(0)
   const logs = useApi('/api/audit-logs', { ...f, limit: 50, offset })
+  // 처리자는 ID로만 오므로 계정 목록과 맞춰 이름을 보여 준다(감사 로그는 관리자만 보므로 계정 목록을 볼 수 있다)
+  const users = useApi('/api/users')
+  const who = Object.fromEntries((users.data || []).map((u) => [u.id, `${u.name} (${u.username})`]))
+  // 표 검색이 보이는 이름으로도 찾을 수 있게 이름을 행에 붙여 둔다
+  const rows = logs.data?.map((r) => ({
+    ...r,
+    action_name: AUDIT_ACTION[r.action] ?? r.action,
+    target_name: `${AUDIT_TARGET[r.target_type] ?? r.target_type} · ${String(r.target_id).slice(0, 8)}`,
+    actor_name: r.actor_id ? who[r.actor_id] ?? `알 수 없는 계정 (${r.actor_id.slice(0, 8)})` : '시스템 자동 처리',
+  }))
   return (
     <>
-      <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다." />
+      <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다. 표 검색으로 처리자·행위를 찾을 수 있습니다." />
       <Card title="기록" actions={<div className="filters">
-        <input className="input sm" placeholder="대상 종류" value={f.target_type} onChange={(e) => { setOffset(0); setF({ ...f, target_type: e.target.value }) }} />
-        <input className="input sm" placeholder="대상 ID" value={f.target_id} onChange={(e) => { setOffset(0); setF({ ...f, target_id: e.target.value }) }} />
+        <select className="input sm" value={f.target_type} aria-label="대상 종류" onChange={(e) => { setOffset(0); setF({ ...f, target_type: e.target.value }) }}>
+          <option value="">모든 대상</option>
+          {Object.entries(AUDIT_TARGET).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <input className="input sm" placeholder="대상 ID (전체 ID)" aria-label="대상 ID" value={f.target_id} onChange={(e) => { setOffset(0); setF({ ...f, target_id: e.target.value }) }} />
       </div>}>
-        <Table {...logs} rows={logs.data} columns={[
+        <Table {...logs} rows={rows} columns={[
           { key: 'created_at', label: '시각', render: (r) => dt(r.created_at) },
-          { key: 'action', label: '행위', render: (r) => <span className="mono">{r.action}</span> },
-          { key: 'target', label: '대상', render: (r) => <span className="mono">{r.target_type}:{String(r.target_id).slice(0, 8)}</span> },
-          { key: 'actor_id', label: '처리자', render: (r) => <span className="mono">{r.actor_id?.slice(0, 8) || 'system'}</span> },
+          { key: 'actor_name', label: '처리자' },
+          { key: 'action_name', label: '행위', render: (r) => <span title={r.action}>{r.action_name}</span> },
+          { key: 'target_name', label: '대상', render: (r) => <span title={`${r.target_type}:${r.target_id}`}>{r.target_name}</span> },
           { key: 'reason', label: '사유' },
-          { key: 'chg', label: '변경', render: (r) => r.after && <details><summary className="muted">보기</summary><pre className="mono" style={{ whiteSpace: 'pre-wrap', maxWidth: 420 }}>{JSON.stringify({ before: r.before, after: r.after }, null, 1)}</pre></details> },
+          { key: 'chg', label: '변경 내용', sort: false, render: (r) => <AuditChange before={r.before} after={r.after} /> },
         ]} />
         <Pager offset={offset} setOffset={setOffset} count={logs.data?.length} />
       </Card>
