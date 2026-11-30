@@ -854,3 +854,4 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .role-av.staff { background: #4b7a2a; }
 .role-av.viewer { background: #5b6575; }
 .acct-head .role-av, .name .role-av { color: #fff; }
+.nowrap { white-space: nowrap; }
