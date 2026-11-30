@@ -9,7 +9,7 @@ import {
 import { api, getToken, setToken } from './api'
 import { Intro, Tour, tourSeen } from './agents'
 import { JinjuScape } from './scape'
-import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, thisMonth, useApi, useApp, useDeptNames } from './ui'
+import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -413,7 +413,7 @@ function ContextBar() {
       <span className="ctx-sep" />
       <div className="ctx-item">
         <label htmlFor="ctx-m">업무월</label>
-        <input id="ctx-m" type="month" value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || thisMonth() })} />
+        <input id="ctx-m" type="month" value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || defaultWorkMonth() })} />
       </div>
     </div>
   )
@@ -619,14 +619,16 @@ export default function App() {
   const [booting, setBooting] = useState(!!getToken())
   const [toasts, setToasts] = useState([])
   const [scope, setScopeState] = useState(() => ({
-    project_code: '', department_code: '', ...JSON.parse(localStorage.getItem('scope') || '{}'), work_month: thisMonth(),
+    project_code: '', department_code: '', ...JSON.parse(localStorage.getItem('scope') || '{}'), work_month: defaultWorkMonth(),
   }))
   const setScope = (s) => { setScopeState(s); localStorage.setItem('scope', JSON.stringify({ project_code: s.project_code, department_code: s.department_code })) }
 
-  const toast = useCallback((msg, type) => {
+  // action: { label, run } 을 주면 알림 안에 버튼을 띄운다(예: 되돌리기). 누를 시간을 주려고 조금 더 오래 보여 준다.
+  const toast = useCallback((msg, type, action) => {
     const id = Math.random()
-    setToasts((t) => [...t, { id, msg, type }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500)
+    const close = () => setToasts((t) => t.filter((x) => x.id !== id))
+    setToasts((t) => [...t, { id, msg, type, action: action && { ...action, run: () => { close(); action.run() } } }])
+    setTimeout(close, action ? 8000 : 3500)
   }, [])
 
   const [bootErr, setBootErr] = useState(null)
@@ -663,7 +665,7 @@ export default function App() {
   return (
     <AppCtx.Provider value={ctx}>
       {body}
-      <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className={`toast ${t.type || ''}`} role={t.type === 'error' ? 'alert' : 'status'}>{t.type === 'error' ? <XCircle size={18} /> : <CheckCircle2 size={18} />}{t.msg}</div>)}</div>
+      <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className={`toast ${t.type || ''}`} role={t.type === 'error' ? 'alert' : 'status'}>{t.type === 'error' ? <XCircle size={18} /> : <CheckCircle2 size={18} />}<span>{t.msg}</span>{t.action && <button type="button" className="toast-act" onClick={t.action.run}>{t.action.label}</button>}</div>)}</div>
     </AppCtx.Provider>
   )
 }

@@ -69,16 +69,52 @@ export default function Exports() {
   )
 }
 
+const EX02_KINDS = [['acquisition', '자격 취득', 'acquisitions'], ['loss', '자격 상실', 'losses']]
+
 function Ex02() {
-  const { scope, toast } = useApp()
+  const { scope } = useApp()
+  const [modal, open] = useModal()
+  // 신고 완료로 표시할 사람을 직접 고른다. 표시는 서버에서 취소할 수 없으므로 전원 일괄 표시는 두지 않는다.
+  const [picked, setPicked] = useState({ acquisition: new Set(), loss: new Set() })
   const t = useApi(scope.project_code ? '/api/exports/EX-02/targets' : null, { project_code: scope.project_code, work_month: scope.work_month, department_code: scope.department_code })
   if (!scope.project_code) return <div className="alert info">상단에서 사업을 선택하세요.</div>
-  const mark = async (kind, rows) => {
-    const ids = rows.filter((r) => !r.reported).map((r) => r.participation_id)
-    if (!ids.length || !confirm(`${ids.length}명을 공단 신고 완료로 표시합니다. 이후 신고 파일에서 빠집니다.`)) return
-    try { await api.post('/api/exports/EX-02/reports', { kind, participation_ids: ids }); toast('신고 완료로 표시했습니다.'); t.reload() } catch (e) { toast(e.message, 'error') }
+
+  const toggle = (kind, id, on) => setPicked((s) => {
+    const n = new Set(s[kind])
+    if (on) n.add(id); else n.delete(id)
+    return { ...s, [kind]: n }
+  })
+  const pickAll = (kind, rows, on) => setPicked((s) => ({ ...s, [kind]: new Set(on ? rows.filter((r) => !r.reported).map((r) => r.participation_id) : []) }))
+
+  const mark = (kind, title, rows) => {
+    const chosen = rows.filter((r) => !r.reported && picked[kind].has(r.participation_id))
+    if (!chosen.length) return
+    const names = chosen.map((r) => r.name)
+    open({
+      title: `${title} 신고 완료 표시`, danger: true,
+      intro: [
+        `아래 ${chosen.length}명을 공단 ${title} 신고 완료로 표시합니다.`,
+        names.slice(0, 20).join(', ') + (names.length > 20 ? ` 외 ${names.length - 20}명` : ''),
+        '완료로 표시하면 이후 신고 파일에서 빠지고, 이 화면에서 취소할 수 없습니다. 공단 신고를 실제로 마친 사람만 표시하세요.',
+      ].join('\n'),
+      submitLabel: `${chosen.length}명 신고 완료 표시`,
+      onSubmit: async () => {
+        await api.post('/api/exports/EX-02/reports', { kind, participation_ids: chosen.map((r) => r.participation_id) })
+        setPicked((s) => ({ ...s, [kind]: new Set() }))
+        t.reload()
+        return `${chosen.length}명을 신고 완료로 표시했습니다.`
+      },
+    })
   }
-  const cols = [
+
+  const cols = (kind, rows) => [
+    {
+      key: 'pick', sort: false,
+      label: <input type="checkbox" aria-label="미신고자 모두 선택" disabled={!rows.some((r) => !r.reported)}
+        checked={rows.some((r) => !r.reported) && rows.filter((r) => !r.reported).every((r) => picked[kind].has(r.participation_id))}
+        onChange={(e) => pickAll(kind, rows, e.target.checked)} />,
+      render: (r) => (r.reported ? null : <input type="checkbox" aria-label={`${r.name} 선택`} checked={picked[kind].has(r.participation_id)} onChange={(e) => toggle(kind, r.participation_id, e.target.checked)} />),
+    },
     { key: 'name', label: '성명', render: (r) => <><b>{r.name}</b> <span className="mono">{r.resident_num_masked}</span></> },
     { key: 'department_code', label: '부서' },
     { key: 'report_date', label: '신고 기준일' },
@@ -88,12 +124,17 @@ function Ex02() {
   ]
   return (
     <>
-      <div className="alert info">파일을 만든 것만으로는 신고 완료가 아닙니다. 공단 신고를 마친 뒤 완료로 표시하세요.</div>
-      {[['acquisition', '자격 취득', 'acquisitions'], ['loss', '자격 상실', 'losses']].map(([kind, title, key]) => (
-        <Card key={kind} title={`${title} 신고 대상`} actions={<button className="btn sm" onClick={() => mark(kind, t.data[key])} disabled={!t.data?.[key]?.some((r) => !r.reported)}>미신고자 신고 완료 표시</button>}>
-          <Table {...t} rows={t.data?.[key]} columns={cols} empty="대상이 없습니다." />
-        </Card>
-      ))}
+      <div className="alert info">파일을 만든 것만으로는 신고 완료가 아닙니다. 공단 신고를 마친 사람을 골라 완료로 표시하세요. 완료 표시는 취소할 수 없습니다.</div>
+      {EX02_KINDS.map(([kind, title, key]) => {
+        const rows = t.data?.[key] || []
+        const n = rows.filter((r) => !r.reported && picked[kind].has(r.participation_id)).length
+        return (
+          <Card key={kind} title={`${title} 신고 대상`} actions={<button className="btn sm" onClick={() => mark(kind, title, rows)} disabled={!n}>{n ? `선택한 ${n}명 신고 완료 표시` : '신고 완료로 표시할 사람을 고르세요'}</button>}>
+            <Table {...t} rows={t.data?.[key]} columns={cols(kind, rows)} empty="대상이 없습니다." />
+          </Card>
+        )
+      })}
+      {modal}
     </>
   )
 }

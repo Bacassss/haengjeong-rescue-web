@@ -61,8 +61,10 @@ function AgentLog({ snap }) {
 }
 
 const hhmm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
-// 담당자 확인 도장: 같은 문장(같은 수치)일 때만 유지된다. 수치가 바뀌면 다시 확인해야 한다.
+// 내 확인 메모: 같은 문장(같은 수치)일 때만 유지된다. 수치가 바뀌면 다시 메모해야 한다.
+// 서버에 저장할 곳이 없어 이 브라우저에만 남는다. 다른 PC·다른 담당자에게는 보이지 않으므로 공식 확인 기록처럼 보이지 않게 한다.
 const OK_KEY = 'brief-ok'
+const OK_HELP = '이 브라우저에만 저장되는 개인 메모입니다. 다른 PC나 다른 담당자에게는 보이지 않습니다.'
 const okLoad = () => JSON.parse(localStorage.getItem(OK_KEY) || '{}')
 
 // 현황 수치에서 지금 챙길 일을 문장으로 뽑아 한 글자씩 타이핑해 보여준다.
@@ -117,8 +119,8 @@ function Briefing({ lines, at, month }) {
                       <FileSearch size={12} />{l.src}<span className="sep" />근거 {l.facts.length}
                     </button>
                     {valid
-                      ? <span className="stamp" title={`${stamp.by} · ${new Date(stamp.at).toLocaleString('ko-KR')}`}><Check size={12} />확인 · {stamp.by} {hhmm(stamp.at)}</span>
-                      : <button type="button" className="ok-btn" onClick={() => confirm(l)}>{stamp ? '수치 바뀜 · 다시 확인' : '확인 표시'}</button>}
+                      ? <span className="stamp" title={`${OK_HELP} (${new Date(stamp.at).toLocaleString('ko-KR')})`}><Check size={12} />내 메모 · 이 PC {hhmm(stamp.at)}</span>
+                      : <button type="button" className="ok-btn" title={OK_HELP} onClick={() => confirm(l)}>{stamp ? '수치 바뀜 · 다시 메모' : '내 확인 메모'}</button>}
                   </div>
                 )}
                 {isOpen && (
@@ -133,7 +135,7 @@ function Briefing({ lines, at, month }) {
           )
         })}
       </div>
-      {done && <div className="ai-foot"><span>담당자 확인 {checked} / {lines.length}</span>자동 요약은 근거 수치로 만든 결과입니다. 처리 전 원천 화면에서 확인하세요.</div>}
+      {done && <div className="ai-foot"><span title={OK_HELP}>내 확인 메모 {checked} / {lines.length} (이 PC에만 저장)</span>자동 요약은 근거 수치로 만든 결과입니다. 처리 전 원천 화면에서 확인하세요.</div>}
     </section>
   )
 }
@@ -153,8 +155,9 @@ export default function Dashboard() {
   const issues = useApi('/api/validation/issues', { ...q, resolved: false })
   const bank = useApi('/api/changes', { ...q, field: 'bank_account', confirmed: false })
   const items = useApi('/api/dashboard/work-items', { ...q, state, limit: 20 })
+  const sched = useApi('/api/deadlines', { project_code: scope.project_code || undefined, work_month: scope.work_month })
   const [at, setAt] = useState(Date.now())
-  const refresh = () => { s.reload(); subs.reload(); issues.reload(); bank.reload(); items.reload(); pay.reload(); ins.reload() }
+  const refresh = () => { s.reload(); subs.reload(); issues.reload(); bank.reload(); items.reload(); pay.reload(); ins.reload(); sched.reload() }
   useInterval(refresh, 30000)
   const busy = s.loading || subs.loading || issues.loading || bank.loading
   // 갱신 시각은 요청을 보낸 때가 아니라 응답이 모두 도착한 때
@@ -177,7 +180,14 @@ export default function Dashboard() {
   const insReview = (Array.isArray(ins.data?.totals) ? ins.data.totals : []).filter((t) => t.reconcile_status === 'needs_review').reduce((n, t) => n + t.count, 0)
   // 문장마다 출처 화면(src), 판단 규칙(why), 사용한 수치(facts)를 붙여 근거를 확인할 수 있게 한다
   const issueN = issues.data?.length ?? 0
+  // 제출이 하나도 없으면 검사할 자료도 없어 오류가 0건으로 보인다. 이때는 '정상'이 아니라 '아직 제출 없음'으로 알린다.
+  const noSubs = Array.isArray(subs.data) && subs.data.length === 0
+  const due = (Array.isArray(sched.data) ? sched.data : []).map((x) => x.due_date).sort()[0]
+  const dueDays = due && Math.round((new Date(due) - new Date(today())) / 86400000)
+  const dueText = !due ? '마감 일정이 등록되지 않았습니다.' : dueDays > 0 ? `제출 마감(${due})까지 ${dueDays}일 남았습니다.` : dueDays === 0 ? `오늘(${due})이 제출 마감일입니다.` : `제출 마감(${due})이 ${-dueDays}일 지났습니다.`
   const lines = !d?.budget || !Array.isArray(subs.data) || !Array.isArray(issues.data) ? [] : [
+    noSubs && { key: 'nosubs', tone: due && dueDays < 0 ? 'red' : 'yellow', text: `${scope.work_month} 업무월에 접수된 부서 제출이 아직 없습니다. ${dueText}`, to: '/deadlines', cta: '마감 일정 보기',
+      src: '부서 제출', why: '이 업무월에 부서 제출이 한 건도 없으면, 검증 오류가 0건이어도 정상으로 보지 않고 알립니다.', facts: [['접수된 제출', '0건'], ['제출 마감일', due || '미등록']] },
     blocking > 0 && { key: 'blocking', tone: 'red', text: `반영을 막는 검증 오류가 ${blocking}건 남아 있습니다. 해결하기 전에는 인건비를 확정할 수 없습니다.`, to: '/validation', cta: '오류 보기',
       src: '검증 오류', why: '미해결 검증 오류 중 ‘반영 차단’으로 표시된 건이 1건이라도 있으면 알립니다.', facts: [['미해결 오류', `${issueN}건`], ['반영 차단', `${blocking}건`]] },
     bank.data?.length > 0 && { key: 'bank', tone: 'red', text: `계좌 변경을 확인하지 않은 참여자가 ${bank.data.length}명 있습니다. 확인 전까지 급여 지급이 차단됩니다.`, to: '/changes?field=bank_account&confirmed=false', cta: '확인하기',
@@ -195,7 +205,7 @@ export default function Dashboard() {
     d.budget.availability !== 'unlinked' && pct(d.budget.execution_rate) && { key: 'budget', tone: rate > 90 ? 'yellow' : 'blue', text: `예산 집행률은 ${pct(d.budget.execution_rate)}%이고, 잔액은 ${won(d.budget.remaining_amount.value)}입니다.${rate > 90 ? ' 잔액이 얼마 남지 않았습니다.' : ''}`,
       src: '예산 집행', why: '집행액 ÷ 배정액으로 집행률을 구합니다. 90%를 넘으면 주의로 표시합니다.', facts: [['배정액', won(d.budget.allocated_amount.value)], ['집행액', won(d.budget.executed_amount.value)], ['잔액', won(d.budget.remaining_amount.value)]] },
   ].filter(Boolean)
-  if (lines.length && !lines.some((l) => l.tone === 'red' || l.tone === 'yellow')) lines.unshift({ key: 'ok', tone: 'green', text: '급하게 처리할 일이 없습니다. 제출·검증·계산·보험 모두 정상입니다.', src: '현황 대시보드', why: '반영 차단 오류·계좌 변경·재계산·보험 확인·승인 대기·반려가 모두 0건이면 이렇게 알립니다.', facts: [['미해결 오류', `${issueN}건`], ['승인 대기', `${pending}건`]] })
+  if (lines.length && !lines.some((l) => l.tone === 'red' || l.tone === 'yellow')) lines.unshift({ key: 'ok', tone: 'green', text: '급하게 처리할 일이 없습니다. 제출·검증·계산·보험 모두 정상입니다.', src: '현황 대시보드', why: '부서 제출이 1건 이상 있고, 반영 차단 오류·계좌 변경·재계산·보험 확인·승인 대기·반려가 모두 0건이면 이렇게 알립니다.', facts: [['접수된 제출', `${subs.data.length}건`], ['미해결 오류', `${issueN}건`], ['승인 대기', `${pending}건`]] })
 
   const complete = (w) => open({
     title: `${WORK_KIND[w.kind]} 처리 확인`,

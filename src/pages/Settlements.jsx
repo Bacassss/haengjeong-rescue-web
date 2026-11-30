@@ -1,31 +1,60 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { Badge, Person, Card, ErrorBox, Modal, PageHead, Stat, Table, date, num, useApi, useApp } from '../ui'
+import { Badge, Person, Card, ErrorBox, Modal, PageHead, Stat, Table, date, num, useApi, useApp, useModal, won } from '../ui'
+
+const KIND_NAME = { join: '입사', exit: '퇴사' }
 
 export default function Settlements() {
   const { scope, toast } = useApp()
+  const [modal, open] = useModal()
   const [view, setView] = useState(null)
   const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(null) // 정산 중이거나 기존 정산을 불러오는 행
   const on = !!scope.project_code
   const list = useApi(on ? '/api/settlements/periods' : null, { project_code: scope.project_code, work_month: scope.work_month, department_code: scope.department_code })
 
+  const run = async (p, kind) => {
+    await api.post(`/api/settlements/${p.participation_id}/calculate`, { kind })
+    toast('정산했습니다.')
+    list.reload()
+    // 확인 창이 먼저 닫힌 뒤 결과 창을 연다(두 창이 겹치며 화면 스크롤 잠금이 풀리지 않게)
+    setTimeout(() => setView({ p, kind }))
+  }
+
   const calc = async (p, kind) => {
     setError(null)
-    try {
-      await api.post(`/api/settlements/${p.participation_id}/calculate`, { kind })
-      toast('정산했습니다.')
-      list.reload()
-      setView({ p, kind })
-    } catch (e) { setError(e) }
+    const key = `${p.participation_id}|${kind}`
+    // 처음 정산은 바로 계산한다
+    if (!p.settlements?.[kind]) {
+      setBusy(key)
+      try { await run(p, kind) } catch (e) { setError(e) } finally { setBusy(null) }
+      return
+    }
+    // 다시 정산은 기존 금액을 덮어쓰고, 이 금액이 4대보험 자격상실신고(EX-02)의 퇴사 월 보수로 쓰이므로 기존 금액을 보여 주고 확인받는다
+    setBusy(key)
+    let cur = null
+    try { cur = await api.get(`/api/settlements/${p.participation_id}`, { kind }) } catch { /* 기존 금액을 못 불러와도 확인은 받는다 */ }
+    setBusy(null)
+    open({
+      title: `${p.name} ${KIND_NAME[kind]} 다시 정산`, danger: true,
+      intro: [
+        '다시 정산하면 지금 저장된 정산 금액을 새 계산 결과로 바꿉니다.',
+        cur ? `지금 저장된 금액: 근무급 ${won(cur.base_pay)} · 주휴수당 ${won(cur.weekly_holiday_pay)} · 미사용 연차 ${won(cur.unused_annual_leave_pay)} · 예상 보수액 ${won(cur.expected_pay)}` : '지금 저장된 금액을 불러오지 못했습니다.',
+        kind === 'exit' ? '퇴사 정산 금액은 4대보험 자격상실신고서의 퇴사 월 보수로 쓰입니다. 이미 신고했다면 신고 내용과 달라질 수 있습니다.' : null,
+      ].filter(Boolean).join('\n'),
+      submitLabel: '다시 정산',
+      onSubmit: async () => { await run(p, kind); return false },
+    })
   }
 
   const btn = (r, kind) => {
     if (!(kind === 'join' ? r.joined : r.exited)) return null
     const st = r.settlements?.[kind]
+    const working = busy === `${r.participation_id}|${kind}`
     return (
       <div className="actions">
         {st && <button className="btn sm" onClick={() => setView({ p: r, kind })}><Badge v={st} /></button>}
-        <button className="btn sm primary" onClick={() => calc(r, kind)}>{st ? '다시 정산' : '정산'}</button>
+        <button className="btn sm primary" disabled={!!busy} onClick={() => calc(r, kind)}>{working ? '처리 중…' : st ? '다시 정산' : '정산'}</button>
       </div>
     )
   }
@@ -48,6 +77,7 @@ export default function Settlements() {
         </Card>
       )}
       {view && <SettlementView {...view} onClose={() => setView(null)} />}
+      {modal}
     </>
   )
 }
