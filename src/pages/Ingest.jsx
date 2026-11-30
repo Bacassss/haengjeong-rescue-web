@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, form } from '../api'
 import { Check, CheckCircle2, Eye, Loader2, Upload } from 'lucide-react'
 import { Alert, Card, Dropzone, ErrorBox, PageHead, REASON, RowActions, Stat, Table, dt, num, useApi, useApp, useDeptNames, projName, useModal } from '../ui'
@@ -58,6 +59,11 @@ export default function Ingest() {
   return (
     <>
       <PageHead tag="FN-02" title="엑셀 취합" desc="부서별 산출내역 엑셀을 표준 형식으로 읽어 미리보고, 확인한 뒤 반영합니다." />
+      {/* 엑셀을 올리는 곳이 두 군데라 어느 쪽을 써야 하는지 헷갈리지 않게 용도를 나눠 알린다 */}
+      <Alert type="info">
+        <b>이 화면은 인건비 담당자가 부서의 자체 엑셀을 대신 반영할 때 씁니다.</b> 부서가 표준 양식이 아닌 산출내역 엑셀을 보내 온 경우, 여기서 읽어 미리보고 반영합니다.{'\n'}
+        부서가 표준 양식으로 직접 제출·승인까지 하는 경우는 <Link to="/submissions">부서 제출 포털</Link>을 씁니다. 같은 달·같은 부서 자료를 두 곳에 모두 올리면 중복 반영 오류가 날 수 있습니다.
+      </Alert>
       <Card pad>
         <div className="stepper">
           {STEPS.map((t, i) => (

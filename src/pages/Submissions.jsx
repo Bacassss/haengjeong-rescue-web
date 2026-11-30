@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Upload } from 'lucide-react'
 import { api, form } from '../api'
-import { Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, dt, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+import { Link } from 'react-router-dom'
+import { Alert, Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, dt, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
 
 export default function Submissions() {
   const { scope, toast } = useApp()
@@ -35,6 +36,11 @@ export default function Submissions() {
         <button className="btn" onClick={() => api.download('/api/submissions/template').catch((e) => toast(e.message, 'error'))}>표준 양식 받기</button>
         <button className="btn primary" onClick={upload}><Upload size={16} />양식 업로드</button>
       </PageHead>
+      {/* 엑셀을 올리는 곳이 두 군데라 어느 쪽을 써야 하는지 헷갈리지 않게 용도를 나눠 알린다 */}
+      <Alert type="info">
+        <b>이 화면은 부서가 직접 제출할 때 씁니다.</b> 부서 담당자가 <b>표준 양식</b>을 받아 채워 올리고 제출하면, 부서장이 승인·반려합니다.{'\n'}
+        부서가 표준 양식이 아닌 <b>자체 산출내역 엑셀</b>을 보내 왔다면, 인건비 담당자가 <Link to="/ingest">엑셀 취합</Link>에서 읽어 반영합니다. 같은 달·같은 부서 자료를 두 곳에 모두 올리면 중복 반영 오류가 날 수 있습니다.
+      </Alert>
       <Card title="제출 접수 현황">
         <Table
           {...list}
