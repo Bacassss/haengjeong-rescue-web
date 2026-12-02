@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Person, Card, PageHead, REASON, ROLE, Stat, Table, dt, num, useApi, useModal, useUrlState, resetDeptNames, useDeptNames, projName } from '../ui'
+import { Badge, Person, Card, PageHead, REASON, ROLE, Stat, Table, dt, num, useApi, useModal, useUrlState, resetDeptNames, useDeptNames, projName, LABEL, WORK_KIND, INSURANCE } from '../ui'
+import { displayName } from '../names'
+import { AUDIT_FIELD, AUDIT_VALUE } from '../auditLabels'
 
 const ROLE_OPTS = Object.entries(ROLE)
 // 목록에 이름이 있는 부서면 이름으로, 없으면(잘못 저장된 코드) 그렇다고 표시한다
@@ -150,17 +152,48 @@ const AUDIT_ACTION = {
   'signed_document.download': '서명 문서 내려받기', 'signed_document.upload': '서명 문서 올리기', 'signed_document.void': '서명 문서 무효 처리',
   'submission.approve': '제출 승인', 'submission.draft.save': '제출 임시저장', 'submission.official_doc.attach': '공문 첨부', 'submission.reject': '제출 반려', 'submission.submit': '제출',
   'submitted_row.update': '제출 행 수정', 'user.create': '계정 생성', 'user.lock': '계정 잠금', 'user.update': '계정 수정',
+  'work_item.create': '업무 생성', 'work_item.status': '업무 상태 변경', 'work_item.ex02_deferred': '자격 신고 업무 보류', 'work_item.export_deferred': '양식 업무 보류',
+  'agency_reminder.sent': '기관 마감 알림 발송', 'agency_reminder.no_recipient': '기관 마감 알림 받는 사람 없음',
+  'deadline_reminder.sent': '마감 독촉 알림 발송', 'deadline_reminder.no_recipient': '마감 독촉 알림 받는 사람 없음', 'deadline_reminder.skipped': '마감 독촉 알림 건너뜀',
+  'agency_deadline.update': '기관 마감 수정', 'payroll_rule.update': '계산 규칙 수정', 'ocr_result.review': '스캔 판독 결과 확인', 'bulk_registration.file': '일괄 등록 파일 생성',
+  'submission_delegation.create': '대리 제출 지정', 'submission_delegation.revoke': '대리 제출 해제', 'submission_delegation.submit': '대리 제출',
+  'submission_targets.adjust': '제출 대상 조정', 'submission_targets.confirm': '제출 대상 확정', 'submission_targets.refresh': '제출 대상 새로고침',
+  'validation_issue.confirm': '검증 오류 확인',
 }
 const AUDIT_TARGET = {
-  attendance: '출결', change_detection: '전월 대비 변경', deadline_schedule: '마감 일정', agency_deadline: '기관 마감', data_source_file: '올린 파일',
+  attendance: '출결', deadline_reminder: '마감 독촉 알림', agency_reminder_delivery: '기관 마감 알림', change_detection: '전월 대비 변경', deadline_schedule: '마감 일정', agency_deadline: '기관 마감', data_source_file: '올린 파일',
   export_file: '제출 양식 파일', export_format: '제출 양식', insurance_record: '4대보험 고지', insurance_report: '자격 신고', insurance_workplace: '사업장',
   mid_term_settlement: '중도 정산', monthly_payroll: '월 급여', notification: '알림', ocr_result: '스캔 판독 결과', participation: '참여', participation_replacement: '대체 인력',
   payroll_rule_setting: '계산 규칙', person: '인적 정보', signed_document: '서명 문서', submission: '부서 제출', submission_version: '제출 버전', submitted_row: '제출 행',
-  user_account: '계정', validation_issue: '검증 오류', work_item: '업무',
+  user_account: '계정', validation_issue: '검증 오류', work_item: '업무', retention: '개인정보 파기',
 }
-const showVal = (x) => (x === undefined ? '-' : x === null ? '(비어 있음)' : typeof x === 'object' ? JSON.stringify(x) : String(x))
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+// 서버 값을 읽을 수 있게 바꾼다. 내부 번호(ID)는 계정이면 이름으로, 아니면 '내부 번호'로만 보이고 전체 값은 마우스를 올리면 보인다.
+function AuditVal({ k, x, who, depts }) {
+  if (x === undefined) return '-'
+  if (x === null || x === '') return <span className="muted">(비어 있음)</span>
+  if (typeof x === 'boolean') return x ? '예' : '아니요'
+  if (Array.isArray(x) && x.every((v) => v === null || typeof v !== 'object')) return x.length ? x.map((v, i) => <span key={i}>{i > 0 && ', '}<AuditVal k={k} x={v} who={who} depts={depts} /></span>) : <span className="muted">(없음)</span>
+  if (typeof x === 'object') {
+    return (
+      <details className="audit-raw">
+        <summary className="muted">상세 데이터 보기</summary>
+        <pre>{JSON.stringify(x, null, 2)}</pre>
+      </details>
+    )
+  }
+  const v = String(x)
+  if (UUID.test(v)) return who[v] ? <span title={v}>{who[v]}</span> : <span className="muted" title={v}>내부 번호</span>
+  if (ISO_TIME.test(v)) return dt(v)
+  if (/department_code/.test(k)) return depts?.get(v) ?? v
+  if (/project_code/.test(k)) return projName(depts, v)
+  if (k === 'role') return ROLE[v] ?? v
+  if (k === 'insurance_type') return INSURANCE[v] ?? v
+  return AUDIT_VALUE[v] ?? LABEL[v]?.[0] ?? WORK_KIND[v] ?? v
+}
 // 바뀐 항목만 전·후로 나란히 보여 준다
-function AuditChange({ before, after }) {
+function AuditChange({ before, after, who, depts }) {
   const keys = [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
   const changed = keys.filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]))
   if (!changed.length) return <span className="muted">-</span>
@@ -169,7 +202,13 @@ function AuditChange({ before, after }) {
       <summary className="muted">{changed.length}개 항목</summary>
       <table className="audit-chg">
         <thead><tr><th>항목</th><th>전</th><th>후</th></tr></thead>
-        <tbody>{changed.map((k) => <tr key={k}><td className="mono">{k}</td><td>{showVal(before?.[k])}</td><td><b>{showVal(after?.[k])}</b></td></tr>)}</tbody>
+        <tbody>{changed.map((k) => (
+          <tr key={k}>
+            <td title={k}>{AUDIT_FIELD[k] ?? k}</td>
+            <td><AuditVal k={k} x={before?.[k]} who={who} depts={depts} /></td>
+            <td><b><AuditVal k={k} x={after?.[k]} who={who} depts={depts} /></b></td>
+          </tr>
+        ))}</tbody>
       </table>
     </details>
   )
@@ -181,12 +220,13 @@ export function AuditLogs() {
   const logs = useApi('/api/audit-logs', { ...f, limit: 50, offset })
   // 처리자는 ID로만 오므로 계정 목록과 맞춰 이름을 보여 준다(감사 로그는 관리자만 보므로 계정 목록을 볼 수 있다)
   const users = useApi('/api/users')
-  const who = Object.fromEntries((users.data || []).map((u) => [u.id, `${u.name} (${u.username})`]))
+  const depts = useDeptNames()
+  const who = Object.fromEntries((users.data || []).map((u) => [u.id, `${displayName(u.name)} (${u.username})`]))
   // 표 검색이 보이는 이름으로도 찾을 수 있게 이름을 행에 붙여 둔다
   const rows = logs.data?.map((r) => ({
     ...r,
     action_name: AUDIT_ACTION[r.action] ?? r.action,
-    target_name: `${AUDIT_TARGET[r.target_type] ?? r.target_type} · ${String(r.target_id).slice(0, 8)}`,
+    target_name: AUDIT_TARGET[r.target_type] ?? r.target_type,
     actor_name: r.actor_id ? who[r.actor_id] ?? `알 수 없는 계정 (${r.actor_id.slice(0, 8)})` : '시스템 자동 처리',
   }))
   return (
@@ -197,15 +237,16 @@ export function AuditLogs() {
           <option value="">모든 대상</option>
           {Object.entries(AUDIT_TARGET).sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <input className="input sm" placeholder="대상 ID (전체 ID)" aria-label="대상 ID" value={f.target_id} onChange={(e) => { setOffset(0); setF({ ...f, target_id: e.target.value }) }} />
+        {f.target_id && <button type="button" className="btn sm" onClick={() => { setOffset(0); setF({ ...f, target_id: '' }) }} title={f.target_id}>한 대상만 보는 중 · 해제</button>}
       </div>}>
         <Table {...logs} rows={rows} columns={[
           { key: 'created_at', label: '시각', render: (r) => dt(r.created_at) },
           { key: 'actor_name', label: '처리자' },
           { key: 'action_name', label: '행위', render: (r) => <span title={r.action}>{r.action_name}</span> },
-          { key: 'target_name', label: '대상', render: (r) => <span title={`${r.target_type}:${r.target_id}`}>{r.target_name}</span> },
+          // 대상은 내부 번호 대신 종류만 보이고, 누르면 같은 대상의 기록만 모아 본다
+          { key: 'target_name', label: '대상', render: (r) => <button type="button" className="link-btn" title="이 대상의 기록만 보기" onClick={() => { setOffset(0); setF({ target_type: r.target_type, target_id: r.target_id }) }}>{r.target_name}</button> },
           { key: 'reason', label: '사유' },
-          { key: 'chg', label: '변경 내용', sort: false, render: (r) => <AuditChange before={r.before} after={r.after} /> },
+          { key: 'chg', label: '변경 내용', sort: false, render: (r) => <AuditChange before={r.before} after={r.after} who={who} depts={depts} /> },
         ]} />
         <Pager offset={offset} setOffset={setOffset} count={logs.data?.length} />
       </Card>

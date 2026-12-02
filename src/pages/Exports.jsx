@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Badge, Card, PageHead, Table, Tabs, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState } from '../ui'
+import { formatName } from '../names'
 
 const FILE_PATH = {
   'EX-01': '/api/exports/EX-01/file',
@@ -26,7 +27,7 @@ export default function Exports() {
   const make = (f) => {
     const pii = f.contains_pii
     open({
-      title: `${f.name} 만들기`,
+      title: `${formatName(f.name)} 만들기`,
       intro: pii ? '주민번호가 들어가 출력 권한·사유·파일 암호가 필요하고 감사 로그에 남습니다.' : `${scope.project_code ? projName(depts, scope.project_code) : '조회 가능한 모든 사업'} · ${scope.work_month}`,
       initial: { department_code: scope.department_code },
       fields: [
@@ -53,7 +54,7 @@ export default function Exports() {
       {tab === 'formats' && (
         <Card>
           <Table loading={ex.loading} error={ex.error} rows={formats} columns={[
-                        { key: 'name', label: '양식', render: (r) => <><b title={r.code}>{r.name.replace(/\s*\((EX|FN)[^)]*\)\s*$/, '')}</b> {!r.confirmed && <span title="공식 양식이 확정되기 전의 임시 양식입니다. 제출처 양식과 다를 수 있습니다."><Badge v="needs_review">임시 양식</Badge></span>}</> },
+                        { key: 'name', label: '양식', render: (r) => <><b title={r.code}>{formatName(r.name)}</b> {!r.confirmed && <span title="공식 양식이 확정되기 전의 임시 양식입니다. 제출처 양식과 다를 수 있습니다."><Badge v="needs_review">임시 양식</Badge></span>}</> },
             { key: 'effective_year', label: '기준 연도' },
             { key: 'pii', label: '개인정보', render: (r) => (r.contains_pii ? <Badge v="rejected">주민번호 포함</Badge> : '-') },
                         { key: 'a', label: '', render: (r) => <button className="btn sm primary" onClick={() => make(r)}>파일 만들기</button> },
@@ -113,7 +114,7 @@ function Ex02() {
         onChange={(e) => pickAll(kind, rows, e.target.checked)} />,
       render: (r) => (r.reported ? null : <input type="checkbox" aria-label={`${r.name} 선택`} checked={picked[kind].has(r.participation_id)} onChange={(e) => toggle(kind, r.participation_id, e.target.checked)} />),
     },
-    { key: 'name', label: '성명', render: (r) => <><b>{r.name}</b> <span className="mono">{r.resident_num_masked}</span></> },
+    { key: 'name', label: '성명', render: (r) => <><b>{r.name}</b> <span className="rrn">{r.resident_num_masked}</span></> },
     { key: 'department_code', label: '부서' },
     { key: 'report_date', label: '신고 기준일' },
     { key: 'monthly_pay', label: '월 보수', num: true, render: (r) => won(r.monthly_pay) },

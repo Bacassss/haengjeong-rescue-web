@@ -856,3 +856,14 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .role-av.viewer { background: #5b6575; }
 .acct-head .role-av, .name .role-av { color: #fff; }
 .nowrap { white-space: nowrap; }
+.settle-list { display: grid; gap: 6px; }
+.settle-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.settle-kind { min-width: 64px; font-weight: 600; color: var(--text-sub); }
+/* 주민번호는 화면 어디서나 본문과 같은 글꼴로 보여 준다(검증 오류 화면과 같은 모양). 이름 아래에 붙을 때만 작게 */
+.rrn { font-family: inherit; font-variant-numeric: tabular-nums; }
+.name .rrn { font-size: 12.5px; font-weight: 400; color: var(--text-sub); }
+/* 표 안에서 글자처럼 보이는 버튼(누르면 같은 대상만 모아 보기 등) */
+.link-btn { padding: 0; border: 0; background: none; font: inherit; color: var(--primary); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:hover { text-decoration-thickness: 2px; }
+/* 감사 로그의 긴 상세 데이터는 접어 두고, 펼치면 스크롤되는 상자에 보여 준다 */
+.audit-raw pre { max-height: 220px; max-width: 420px; overflow: auto; margin: 4px 0 0; padding: 6px 8px; background: var(--bg); border-radius: 6px; font-size: 11.5px; white-space: pre-wrap; }

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleCheck, Check, FileSearch, Info, Sparkles, Inbox, Landmark, ListTodo, UserCheck, Users } from 'lucide-react'
 import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState } from '../ui'
+import { displayName } from '../names'
 
 // 업무월이 이번 달이면 오늘, 지난 달이면 그 달 말일 기준
 export const asOf = (month) => {
@@ -20,7 +21,7 @@ const LOG_TO = { 0: '/validation', 1: '/changes?field=bank_account&confirmed=fal
 function AgentLog({ snap }) {
   const { user } = useApp()
   const [log, setLog] = useState([])
-  const ack = (id) => setLog((l) => l.map((x) => (x.id === id ? { ...x, ack: `${user?.name || '담당자'} ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}` } : x)))
+  const ack = (id) => setLog((l) => l.map((x) => (x.id === id ? { ...x, ack: `${displayName(user?.name) || '담당자'} ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}` } : x)))
   const open = log.filter((x) => x.chg && !x.ack).length
   const prev = useRef(null)
   useEffect(() => {
@@ -83,7 +84,7 @@ function Briefing({ lines, at, month }) {
     return () => clearInterval(t)
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
   const confirm = (l) => {
-    const next = { ...ok, [`${month}|${l.key}`]: { text: l.text, by: user?.name || '담당자', at: Date.now() } }
+    const next = { ...ok, [`${month}|${l.key}`]: { text: l.text, by: displayName(user?.name) || '담당자', at: Date.now() } }
     localStorage.setItem(OK_KEY, JSON.stringify(next))
     setOk(next)
   }

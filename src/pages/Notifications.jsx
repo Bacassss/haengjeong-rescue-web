@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Bell } from 'lucide-react'
-import { Card, Empty, PageHead, dt, useApi } from '../ui'
+import { Card, Empty, PageHead, dt, useApi, useDeptNames, useAgencyNames, WORK_KIND } from '../ui'
+import { readableMessage } from '../names'
 
 export default function Notifications() {
   const [unread, setUnread] = useState(true)
   const list = useApi('/api/notifications', { unread_only: unread, limit: 100 })
+  const depts = useDeptNames()
+  const agencies = useAgencyNames()
   const read = async (n) => { await api.patch(`/api/notifications/${n.id}/read`); list.reload() }
   return (
     <>
@@ -17,7 +20,7 @@ export default function Notifications() {
           <div className="list">
             {list.data.items.map((n) => (
               <div key={n.id} style={{ opacity: n.read_at ? 0.6 : 1 }}>
-                <span>{!n.read_at && <b style={{ color: 'var(--primary)' }}>● </b>}{n.message}</span>
+                <span>{!n.read_at && <b style={{ color: 'var(--primary)' }}>● </b>}{readableMessage(n.message, { depts, agencies, kinds: WORK_KIND })}</span>
                 <span className="actions">
                   <span className="muted" style={{ fontSize: 13 }}>{dt(n.created_at)}</span>
                   {!n.read_at && <button className="btn sm" onClick={() => read(n)}>읽음</button>}

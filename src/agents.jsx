@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Logo } from './ui'
+import { displayName } from './names'
 
 // 투어·인트로·활동 기록에 쓰는 에이전트 이름과 색
 export const AGENTS = [
@@ -150,7 +151,7 @@ export function Intro({ user, onDone }) {
         <div className="intro-ring"><Logo className="intro-mark" /></div>
         <p className="city-tag">진주시</p>
         <h1 className="intro-title">{[...title].map((c, k) => <span key={k} style={{ animationDelay: `${0.35 + k * 0.06}s` }}>{c === ' ' ? ' ' : c}</span>)}</h1>
-        <p className="intro-hello">{user.name}님, 오늘 업무를 함께할 에이전트를 준비했어요</p>
+        <p className="intro-hello">{displayName(user.name)}님, 오늘 업무를 함께할 에이전트를 준비했어요</p>
         <div className="intro-agents">
           {AGENTS.map((a, k) => (
             <div key={a.name} className="intro-agent" style={{ '--agent': a.color, animationDelay: `${1 + k * 0.35}s` }}>
