@@ -100,7 +100,7 @@ export function Badge({ v, tone, children }) {
 
 // role을 주면 계정이므로 역할별 정해진 프로필을, 없으면(참여자) 이름 첫 글자를 보여 준다
 export const Person = ({ name, sub, role }) => (
-  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar">{name?.[0] || '?'}</span>}<span>{name}{sub && <div className="mono" style={{ fontWeight: 400 }}>{sub}</div>}</span></span>
+  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar">{name?.[0] || '?'}</span>}<span>{name}{sub && <div className="rrn">{sub}</div>}</span></span>
 )
 
 /* ---------- 모션 ---------- */
@@ -507,6 +507,9 @@ export function Field({ f, value, onChange }) {
 // onSubmit(values) 가 성공하면 닫고, 반환 문자열을 토스트로 띄운다(false면 띄우지 않음 — 화면이 직접 알릴 때). fields가 비면 확인 대화상자.
 export function FormModal({ title, fields = [], initial = {}, onSubmit, onClose, submitLabel = '저장', intro, cols, danger }) {
   const { toast } = useApp()
+  const formRef = useRef(null)
+  // 창이 열릴 때 한 번만 첫 입력칸에 커서를 둔다. (예전에는 입력할 때마다 다시 그려지며 커서가 첫 칸으로 튀었다)
+  useEffect(() => { formRef.current?.querySelector('.form input:not([type=file]):not([disabled]), .form select, .form textarea')?.focus() }, [])
   const [values, setValues] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -527,15 +530,13 @@ export function FormModal({ title, fields = [], initial = {}, onSubmit, onClose,
   const list = fields.filter(Boolean)
   return (
     <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} ref={formRef}>
         {intro && <Alert type={danger ? 'warn' : 'info'}>{intro}</Alert>}
         <ErrorBox error={error} />
         {list.length > 0 && (
           <div className={`form${cols ? ' cols' : ''}`}>
-            {list.map((f, i) => (
-              <div key={f.name} style={{ display: 'contents' }} ref={i === 0 ? (el) => el?.querySelector('input:not([type=file]),select,textarea')?.focus() : undefined}>
-                <Field f={f} value={values[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
-              </div>
+            {list.map((f) => (
+              <Field key={f.name} f={f} value={values[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
             ))}
           </div>
         )}

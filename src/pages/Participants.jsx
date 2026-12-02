@@ -73,7 +73,7 @@ export default function Participants() {
           emptyHint="상단에서 사업·업무월을 확인하거나 참여자를 등록하세요."
           columns={[
             { key: 'name', label: '성명', render: (r) => <Person name={r.name} /> },
-            { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="mono">{r.resident_num_masked}</span> },
+            { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="rrn">{r.resident_num_masked}</span> },
             { key: 'department_code', label: '부서' },
             { key: 'p', label: '참여 기간', render: (r) => `${date(r.start_date)} ~ ${r.end_date ? date(r.end_date) : ''}` },
             { key: 'contract_hours', label: '계약시간', num: true, render: (r) => (r.contract_hours == null ? "-" : `${r.contract_hours}시간`) },
@@ -138,7 +138,7 @@ function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
       {d && (
         <>
           <dl className="dl" style={{ marginBottom: 20 }}>
-            <dt>주민번호</dt><dd className="mono">{rrn || d.resident_num_masked}</dd>
+            <dt>주민번호</dt><dd className="rrn">{rrn || d.resident_num_masked}</dd>
             <dt>계좌 등록</dt><dd>{d.has_bank_account ? '등록됨' : <Badge v="x">미등록</Badge>}</dd>
             <dt>휴대전화</dt><dd>{d.mobile || '-'}</dd>
             <dt>최초 채용일</dt><dd>{date(d.first_hire_date)}</dd>

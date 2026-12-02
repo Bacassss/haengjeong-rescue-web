@@ -91,7 +91,7 @@ export default function Insurance() {
             <option value="">전체</option><option value="needs_review">확인 필요</option><option value="confirmed">확정</option><option value="other_project">다른 사업분</option>
           </select>}>
           <Table {...recs} rows={recs.data} empty="고지 내역이 없습니다." columns={[
-            { key: 'person_name', label: '성명', render: (r) => <><b>{r.person_name}</b> <span className="mono">{r.resident_num_masked}</span></> },
+            { key: 'person_name', label: '성명', render: (r) => <><b>{r.person_name}</b> <span className="rrn">{r.resident_num_masked}</span></> },
             { key: 'insurance_type', label: '보험', render: (r) => INSURANCE[r.insurance_type] },
             { key: 'attribution_period', label: '귀속기간' },
             { key: 'worker_share', label: '근로자', num: true, render: (r) => (r.is_refund ? '-' : '') + won(r.worker_share) },
