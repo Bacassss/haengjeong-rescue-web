@@ -8,7 +8,7 @@ import { num } from '../ui'
 const WHO = { submit: AGENTS[2], validate: AGENTS[0], payroll: AGENTS[1], insurance: AGENTS[1], pay: AGENTS[1] }
 const STEP_MS = 520
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const hhmm = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+const hhmm = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 // 월 마감 진행: 제출 → 검증 → 인건비 → 4대보험 → 지급.
 // 각 단계는 이미 불러온 현황 API 값으로 판정한다. 앞 단계가 끝나지 않으면 다음 단계는 '대기'.
@@ -37,7 +37,7 @@ function judge({ subs, issues, pay, ins }) {
       state: !subs.length ? 'todo' : blocking ? 'blocked' : issues.length ? 'active' : 'done',
       metric: !subs.length ? '제출 후 시작' : issues.length ? `미해결 ${issues.length}건 · 차단 ${blocking}건` : '오류 없음',
       ratio: !subs.length ? 0 : issues.length ? Math.max(0.1, 1 - blocking / issues.length) : 1,
-      why: blocking ? '반영 차단 오류를 먼저 해결해야 합니다' : null,
+      why: blocking ? '계산을 막는 오류를 먼저 해결해야 합니다' : null,
     },
     {
       key: 'payroll', label: '인건비 계산', icon: Calculator, to: '/payroll',
@@ -105,10 +105,10 @@ export default function ClosePipeline({ scope, subs, issues, pay, ins }) {
               : <span className="ok"><Check size={13} />에이전트 점검 완료 · {doneAt}
                 <button type="button" onClick={() => setRun((r) => r + 1)} title="다시 점검"><RotateCcw size={12} />다시 점검</button></span>}
           </div>
-          <h2>{scope.work_month} 월 마감 진행</h2>
+          <h2>{scope.work_month.replace(/^(\d{4})-(\d{2})$/, (_, y, m) => `${y}년 ${Number(m)}월`)} 마감 진행</h2>
           <p>
-            {scanning ? '제출부터 지급까지 5단계를 실제 수치로 판정하고 있습니다.'
-              : !has ? '상단에서 사업을 선택하면 인건비·보험 단계까지 판정합니다.'
+            {scanning ? '제출부터 지급까지 5단계를 실제 수치로 확인하고 있습니다.'
+              : !has ? '상단에서 사업을 선택하면 인건비·보험 단계까지 진행 상황을 보여 줍니다.'
                 : done === steps.length ? '모든 단계를 마쳤습니다. 제출 양식을 출력해 마감하세요.'
                   : blocked ? <>지금 막힌 곳: <b className="bad">{blocked.label}</b> · {blocked.why}</>
                     : <>다음 할 일: <b>{next.label}</b> · {next.metric}</>}

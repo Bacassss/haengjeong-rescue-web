@@ -12,7 +12,7 @@ export default function Changes() {
 
   const confirm = (c) => open({
     title: `${c.name} ${FIELD[c.field]} 변경 확인`,
-    intro: c.field === 'bank_account' ? '계좌 변경은 확인해야 지급 확정 차단이 풀립니다. 본인 확인 여부를 사유에 남기세요.' : `${c.before ?? '-'} → ${c.after ?? '-'}`,
+    intro: c.field === 'bank_account' ? '계좌 변경은 확인해야 지급할 수 있습니다. 본인 확인 여부를 사유에 남기세요.' : `${c.before ?? '-'} → ${c.after ?? '-'}`,
     fields: [REASON], submitLabel: '확인',
     onSubmit: async (v) => { await api.post(`/api/changes/${c.id}/confirm`, v); list.reload() },
   })
@@ -35,7 +35,7 @@ export default function Changes() {
           { key: 'before', label: '전월', render: (r) => <span className="muted">{r.before ?? '-'}</span> },
           { key: 'after', label: '이번 달', render: (r) => <b>{r.after ?? '-'}</b> },
           { key: 's', label: '상태', render: (r) => (r.confirmed ? <Badge v="confirmed" /> : r.payment_locked ? <Badge v="payment_blocked" /> : <Badge v="needs_review" />) },
-          { key: 'created_at', label: '감지일', render: (r) => date(r.created_at) },
+          { key: 'created_at', label: '발견일', render: (r) => date(r.created_at) },
           { key: 'a', label: '', render: (r) => !r.confirmed && <button className="btn sm primary" onClick={() => confirm(r)}>확인</button> },
         ]} />
       </Card>
