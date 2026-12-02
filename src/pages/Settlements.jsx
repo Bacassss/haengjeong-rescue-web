@@ -11,7 +11,11 @@ export default function Settlements() {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(null) // 정산 중이거나 기존 정산을 불러오는 행
   const on = !!scope.project_code
-  const list = useApi(on ? '/api/settlements/periods' : null, { project_code: scope.project_code, work_month: scope.work_month, department_code: scope.department_code })
+  const q = { project_code: scope.project_code, work_month: scope.work_month, department_code: scope.department_code }
+  const list = useApi(on ? '/api/settlements/periods' : null, q)
+  // 같은 이름이 여러 줄(재입사·대체 등) 나와도 구분되게 그달 참여자 목록과 맞춰 주민번호 앞자리를 붙인다
+  const people = useApi(on ? '/api/participants' : null, q)
+  const rrn = Object.fromEntries((people.data || []).map((x) => [x.participation_id, x.resident_num_masked]))
 
   const run = async (p, kind) => {
     await api.post(`/api/settlements/${p.participation_id}/calculate`, { kind })
@@ -47,21 +51,23 @@ export default function Settlements() {
     })
   }
 
-  // 상태 칸과 실행 칸을 나눠, 어떤 정산이 끝났는지 한눈에 보이고 실행 버튼은 한곳에 모이게 한다
-  const applies = (r, kind) => (kind === 'join' ? r.joined : r.exited)
-  const statusCell = (r, kind) => {
-    if (!applies(r, kind)) return <span className="muted">대상 아님</span>
-    const st = r.settlements?.[kind]
-    return st
-      ? <button className="btn sm ghost" onClick={() => setView({ p: r, kind })} aria-label={`${r.name} ${KIND_NAME[kind]} 정산 결과 보기`}><Badge v={st} /></button>
-      : <Badge v="x" tone="yellow">정산 전</Badge>
-  }
-  const actionCell = (r) => (
-    <div className="actions">
-      {['join', 'exit'].filter((k) => applies(r, k)).map((k) => {
+  // 이 줄에 필요한 정산(입사·퇴사)만 한 줄씩 "종류 · 상태 · 버튼" 순서로 붙여 보여 준다.
+  // 해당 없는 정산("대상 아님")은 보여 주지 않는다.
+  const kinds = (r) => ['join', 'exit'].filter((k) => (k === 'join' ? r.joined : r.exited))
+  const kindLabel = (r) => (r.joined && r.exited ? '중도 입사·퇴사' : r.joined ? '중도 입사' : '중도 퇴사')
+  const settleCell = (r) => (
+    <div className="settle-list">
+      {kinds(r).map((k) => {
         const st = r.settlements?.[k]
         const working = busy === `${r.participation_id}|${k}`
-        return <button key={k} className={`btn sm${st ? '' : ' primary'}`} disabled={!!busy} onClick={() => calc(r, k)}>{working ? '처리 중…' : `${st ? '다시 ' : ''}${KIND_NAME[k]} 정산`}</button>
+        return (
+          <div key={k} className="settle-row">
+            <span className="settle-kind">{KIND_NAME[k]} 정산</span>
+            {st ? <Badge v={st} /> : <Badge v="x" tone="yellow">아직 안 함</Badge>}
+            {st && <button className="btn sm ghost" onClick={() => setView({ p: r, kind: k })} aria-label={`${r.name} ${KIND_NAME[k]} 정산 결과 보기`}>결과 보기</button>}
+            <button className={`btn sm${st ? '' : ' primary'}`} disabled={!!busy} onClick={() => calc(r, k)}>{working ? '처리 중…' : st ? '다시 정산' : '정산하기'}</button>
+          </div>
+        )
       })}
     </div>
   )
@@ -74,13 +80,12 @@ export default function Settlements() {
       {on && (
         <Card title={`${scope.work_month} 입·퇴사자`}>
           <Table {...list} rows={list.data} empty="이 달에 입사하거나 퇴사한 사람이 없습니다." columns={[
-            { key: 'name', label: '성명', render: (r) => <Person name={r.name} /> },
+            { key: 'name', label: '성명', render: (r) => <Person name={r.name} sub={rrn[r.participation_id]} /> },
             { key: 'department_code', label: '부서' },
+            { key: 'kind', label: '구분', sort: false, render: (r) => kindLabel(r) },
             { key: 'p', label: '이달 근무 기간', render: (r) => `${date(r.period_start)} ~ ${date(r.period_end)}` },
             { key: 'rep', label: '대체 관계', render: (r) => (r.replaces ? '대신 들어옴' : r.replaced_by ? '대신 나감(후임 있음)' : '-') },
-            { key: 'join', label: '입사 정산', sort: false, render: (r) => statusCell(r, 'join') },
-            { key: 'exit', label: '퇴사 정산', sort: false, render: (r) => statusCell(r, 'exit') },
-            { key: 'a', label: '정산 실행', sort: false, render: actionCell },
+            { key: 'a', label: '정산', sort: false, render: settleCell },
           ]} />
         </Card>
       )}

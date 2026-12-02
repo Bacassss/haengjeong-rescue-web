@@ -856,3 +856,9 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .role-av.viewer { background: #5b6575; }
 .acct-head .role-av, .name .role-av { color: #fff; }
 .nowrap { white-space: nowrap; }
+.settle-list { display: grid; gap: 6px; }
+.settle-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.settle-kind { min-width: 64px; font-weight: 600; color: var(--text-sub); }
+/* 주민번호는 화면 어디서나 본문과 같은 글꼴로 보여 준다(검증 오류 화면과 같은 모양). 이름 아래에 붙을 때만 작게 */
+.rrn { font-family: inherit; font-variant-numeric: tabular-nums; }
+.name .rrn { font-size: 12.5px; font-weight: 400; color: var(--text-sub); }

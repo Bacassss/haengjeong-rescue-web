@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Person, Card, PageHead, REASON, ROLE, Stat, Table, dt, num, useApi, useModal, useUrlState, resetDeptNames, useDeptNames, projName } from '../ui'
+import { displayName } from '../names'
 
 const ROLE_OPTS = Object.entries(ROLE)
 // 목록에 이름이 있는 부서면 이름으로, 없으면(잘못 저장된 코드) 그렇다고 표시한다
@@ -181,7 +182,7 @@ export function AuditLogs() {
   const logs = useApi('/api/audit-logs', { ...f, limit: 50, offset })
   // 처리자는 ID로만 오므로 계정 목록과 맞춰 이름을 보여 준다(감사 로그는 관리자만 보므로 계정 목록을 볼 수 있다)
   const users = useApi('/api/users')
-  const who = Object.fromEntries((users.data || []).map((u) => [u.id, `${u.name} (${u.username})`]))
+  const who = Object.fromEntries((users.data || []).map((u) => [u.id, `${displayName(u.name)} (${u.username})`]))
   // 표 검색이 보이는 이름으로도 찾을 수 있게 이름을 행에 붙여 둔다
   const rows = logs.data?.map((r) => ({
     ...r,
