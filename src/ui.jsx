@@ -317,8 +317,10 @@ export function projectField(depts, f = {}) {
   return list.length ? { ...base, type: 'select', options: list.map((p) => [p, projName(depts, p)]) } : base
 }
 
+// 부서 칸에 사업 코드(예: 'P01')만 들어 있으면 부서 없이 올린 자료이므로 코드 대신 '부서 미지정'으로 보여 준다
+const deptName = (depts, code) => depts?.get(code) ?? (/^P\d+$/.test(code ?? '') ? '부서 미지정' : undefined)
 export function Dept({ code }) {
-  const name = useDeptNames()?.get(code)
+  const name = deptName(useDeptNames(), code)
   if (!code) return '-'
   return name ? <span title={code}>{name}</span> : code
 }
@@ -335,7 +337,7 @@ export function Table({ columns, rows, loading, error, onRow, empty = '표시할
   const depts = useDeptNames()
   const agencies = useAgencyNames()
   // 코드 열은 이름으로 보이고, 검색·정렬도 이름 기준
-  const nameOf = (k, code) => (k === 'department_code' ? depts?.get(code) : k === 'project_code' ? depts?.projects?.get(code) : k === 'agency_code' ? agencies?.get(code) : undefined)
+  const nameOf = (k, code) => (k === 'department_code' ? deptName(depts, code) : k === 'project_code' ? depts?.projects?.get(code) : k === 'agency_code' ? agencies?.get(code) : undefined)
 
   const view = useMemo(() => {
     let r = rows || []
