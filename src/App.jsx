@@ -10,6 +10,7 @@ import { api, getToken, setToken } from './api'
 import { Intro, Tour, tourSeen } from './agents'
 import { JinjuScape } from './scape'
 import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
+import { displayName } from './names'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -202,7 +203,7 @@ function Privacy({ user, lock, onBack }) {
       <div className="privacy-col">
         <time className="privacy-clock">{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
         <p className="privacy-date">{now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
-        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{user.name}</b><small>{ROLE[user.role]}</small></div></div>
+        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
         <span className="privacy-pill"><EyeOff size={14} />{lock.idle ? `${IDLE_MIN}분 동안 작업이 없어 화면을 가렸습니다` : '자리 비움'} · {mins < 1 ? '방금' : `${mins}분 전부터`}</span>
         <button className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
         <p className="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
@@ -355,7 +356,7 @@ function Account({ user, menus, onClose }) {
     <Modal title="내 계정" onClose={onClose}>
       <div className="acct-head">
         <RoleAvatar role={user.role} size={24} />
-        <div><b>{user.name}</b><small>{ROLE[user.role] ?? user.role}</small></div>
+        <div><b>{displayName(user.name)}</b><small>{ROLE[user.role] ?? user.role}</small></div>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
       <dl className="acct">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -561,9 +562,9 @@ function Shell({ user, logout, setUser }) {
           })}
         </nav>
         <div className="sidebar-foot">
-          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={user.name} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${user.name} · 내 계정 보기`}>
+          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={displayName(user.name)} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${displayName(user.name)} · 내 계정 보기`}>
             <RoleAvatar role={user.role} size={16} />
-            <div className="user-text"><b>{user.name}</b><small>{ROLE[user.role]}</small></div>
+            <div className="user-text"><b>{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div>
             <ChevronRight size={15} className="user-go" aria-hidden="true" />
           </button>
           <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경" aria-label="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
