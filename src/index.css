@@ -935,3 +935,37 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 button.stat { font: inherit; color: inherit; text-align: left; }
 .stat[aria-pressed='true'] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .overlay.drawer .modal:has(.board-drawer) { width: min(560px, 94vw); }
+/* 부서 카드: 상태색 왼쪽 띠 + 옅은 상태색 바탕. 상태는 아이콘·글자로도 알린다. --st 띠, --st-text 글자, --st-bg 바탕 */
+.dept-grid { list-style: none; margin: 0; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 14px; }
+.dept-grid.dense { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; }
+.dept-grid > li { display: flex; min-width: 0; }
+.card.dept-card { width: 100%; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 14px 14px; font: inherit; color: var(--text); text-align: left; cursor: pointer; background: var(--st-bg); border-left: 6px solid var(--st); }
+.card.dept-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.dept-card.st-none { --st: #d99a06; --st-text: #7a5300; --st-bg: #fff9ea; }
+.dept-card.st-draft { --st: #7d8999; --st-text: #3f4a59; --st-bg: #f5f7f9; }
+.dept-card.st-submitted { --st: #256ef4; --st-text: #0b4bc0; --st-bg: #eff5ff; }
+.dept-card.st-approved { --st: #228738; --st-text: #17662d; --st-bg: #eff8f1; }
+.dept-card.st-rejected { --st: #de3412; --st-text: #a8260b; --st-bg: #fff1ed; }
+.dept-card > span { display: flex; }
+.dept-top { justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px 8px; }
+.dept-name { display: grid; min-width: 0; }
+.dept-name b { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.dept-name small { font-size: 12.5px; color: var(--text-sub); }
+.badge.dept-pill { background: #fff; color: var(--st-text); border: 1px solid var(--st); }
+.dept-nums { gap: 8px; }
+.dept-nums > span { flex: 1; display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); background: #fff; border: 1px solid var(--border); }
+.dept-nums small { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text-sub); }
+.dept-nums b { font-size: 26px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.dept-nums i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--text-sub); margin-left: 2px; }
+.dept-nums > .bad { background: #b42a0e; border-color: #b42a0e; }
+.dept-nums > .bad :is(small, b, i) { color: #fff; }
+.dept-steps { gap: 4px; }
+.dept-steps > span { flex: 1; border-top: 4px solid #d3d9e0; padding-top: 4px; font-size: 12px; text-align: center; color: var(--text-sub); }
+.dept-steps > .on { border-top-color: var(--st); color: var(--st-text); font-weight: 700; }
+.dept-when { margin-top: auto; font-size: 12.5px; color: var(--text-sub); font-variant-numeric: tabular-nums; }
+.dense .card.dept-card { gap: 8px; padding: 10px 12px 10px 10px; }
+.dense .dept-name b { font-size: 15px; }
+.dense .dept-nums b { font-size: 19px; }
+.dense .dept-nums > span { padding: 4px 8px; }
+button[aria-pressed='true'].btn { background: var(--primary-weak); border-color: var(--primary); color: var(--primary-hover); }
+@media (max-width: 600px) { .dept-grid, .dept-grid.dense { grid-template-columns: 1fr; padding: 12px; } }

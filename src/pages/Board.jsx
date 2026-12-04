@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { AlertOctagon, AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, CircleAlert, CircleCheck, CircleDashed, Clock3, FileCheck2, Info, ListChecks, PencilLine, Send, Wallet, XCircle } from 'lucide-react'
-import { Alert, Badge, Card, ErrorBox, Modal, PageHead, Stat, Table, dt, num, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
+import { AlertOctagon, AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, CircleAlert, CircleCheck, CircleDashed, Clock3, FileCheck2, Info, ListChecks, PencilLine, Search, Send, Wallet, XCircle } from 'lucide-react'
+import { Alert, Badge, Card, Empty, ErrorBox, Modal, PageHead, Stat, dt, num, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
 import { canEdit } from '../roles'
 
 // 제출 현황판 (인건비 담당자·시스템 관리자·조회자). 현황 대시보드와 같은 모양(마감 진행 패널·숫자 카드·브리핑·표)을 그대로 쓴다.
@@ -16,7 +16,7 @@ const STATE = {
   rejected: ['반려', 'red', XCircle, 'gray', '#de3412'],
 }
 const FILTERS = ['none', 'draft', 'submitted', 'approved', 'rejected']
-const ORDER = ['rejected', 'none', 'draft', 'submitted', 'approved'] // 손이 필요한 부서가 앞에 온다
+const ORDER = ['rejected', 'none', 'submitted', 'draft', 'approved'] // 조치가 필요한 부서가 앞에 온다
 const DATES = [['request_date', '자료 요청', Send], ['due_date', '제출 마감', FileCheck2], ['final_reminder_date', '최종 독촉', CircleAlert], ['payment_date', '급여 지급', Wallet]]
 const dayDiff = (d) => Math.round((new Date(d) - new Date(today())) / 86400000)
 const dday = (n) => (!Number.isFinite(n) ? '-' : n > 0 ? `D-${n}` : n === 0 ? 'D-day' : `${-n}일 지남`)
@@ -101,6 +101,53 @@ function Feed({ items }) {
         <li key={x.id} style={{ '--agent': STATE[x.state][4] }}><i /><span><b>{STATE[x.state][0]}</b>{x.text}</span><time>{x.time}</time></li>
       ))}
     </ol>
+  )
+}
+
+// 부서 카드의 진행 표시: 미제출(빈 칸) → 작성 → 제출 → 승인. 반려는 셋째 칸이 빨간 '반려'
+const REACHED = { none: 0, draft: 1, submitted: 2, approved: 3, rejected: 3 }
+
+function DeptCard({ row, showProject, dense, onOpen }) {
+  const Icon = STATE[row.state][2]
+  const bad = row.issues > 0
+  return (
+    <li>
+      <button type="button" className={`card dept-card st-${row.state}`} onClick={onOpen} aria-haspopup="dialog">
+        <span className="dept-top">
+          <span className="dept-name"><b>{row.name}</b>{showProject && <small>{row.project}</small>}</span>
+          <span className="badge plain dept-pill"><Icon size={13} aria-hidden="true" />{row.label}</span>
+        </span>
+        <span className="dept-nums">
+          <span><small>인원</small><b>{row.sub ? num(row.people) : '-'}{row.sub && <i>명</i>}</b></span>
+          <span className={bad ? 'bad' : ''}><small>{bad && <AlertTriangle size={13} aria-hidden="true" />}미해결 오류</small><b>{row.sub ? num(row.issues) : '-'}{row.sub && <i>건</i>}</b></span>
+        </span>
+        <span className="dept-steps">
+          {['작성', '제출', row.state === 'rejected' ? '반려' : '승인'].map((label, i) => <span key={label} className={i < REACHED[row.state] ? 'on' : ''}>{label}</span>)}
+        </span>
+        {!dense && <span className="dept-when">{!row.sub ? '접수된 제출이 없습니다' : `${row.v}차 · ${row.at ? `${dt(row.at)} 제출` : '아직 제출 전'}`}</span>}
+      </button>
+    </li>
+  )
+}
+
+// 부서별 제출 현황: 카드 묶음. 순서는 조치 필요 순(rows 정렬 그대로), 상태 필터는 위 숫자 카드가 정한다
+function DeptGrid({ rows, filter, onClearFilter, showProject, onOpen }) {
+  const [q, setQ] = useState('')
+  const [dense, setDense] = useState(false)
+  const needle = q.trim().toLowerCase()
+  const view = needle ? rows.filter((r) => `${r.name} ${showProject ? r.project : ''}`.toLowerCase().includes(needle)) : rows
+  return (
+    <Card title="부서별 제출 현황" count={view.length} style={{ marginTop: 16 }} actions={<>
+      {STATE[filter] && <><span className="muted">{STATE[filter][0]}만 표시</span><button type="button" className="btn sm ghost" onClick={onClearFilter}>전체 보기</button></>}
+      <div className="search"><Search size={15} aria-hidden="true" /><input className="input sm" type="search" placeholder="부서 이름 검색" aria-label="부서 이름 검색" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <button type="button" className="btn sm" aria-pressed={dense} onClick={() => setDense(!dense)}>조밀하게</button>
+    </>}>
+      {view.length ? (
+        <ul className={`dept-grid${dense ? ' dense' : ''}`}>
+          {view.map((r) => <DeptCard key={r.id} row={r} showProject={showProject} dense={dense} onOpen={() => onOpen(r.id)} />)}
+        </ul>
+      ) : <Empty title={needle ? '검색 결과가 없습니다.' : STATE[filter] ? '해당 상태의 부서가 없습니다.' : '이 범위에 부서가 없습니다.'} />}
+    </Card>
   )
 }
 
@@ -268,23 +315,7 @@ export default function Board() {
             ))}
           </div>
 
-          <Card title="부서별 제출 현황" count={shown.length} style={{ marginTop: 16 }}
-            actions={STATE[filter] && <><span className="muted">{STATE[filter][0]}만 표시</span><button type="button" className="btn sm ghost" onClick={() => setFilter('')}>전체 보기</button></>}>
-            <Table
-              rows={shown}
-              onRow={(r) => setOpenId(r.id)}
-              empty={STATE[filter] ? '해당 상태의 부서가 없습니다.' : '이 범위에 부서가 없습니다.'}
-              columns={[
-                { key: 'name', label: '부서', render: (r) => <b>{r.name}</b> },
-                !scope.project_code && { key: 'project', label: '사업' },
-                { key: 'v', label: '차수', render: (r) => (r.v ? `${r.v}차` : '-') },
-                { key: 'label', label: '상태', render: (r) => <Badge v="x" tone={STATE[r.state][1]}>{r.label}</Badge> },
-                { key: 'people', label: '인원', num: true, render: (r) => num(r.people) },
-                { key: 'issues', label: '미해결 오류', num: true, render: (r) => (r.issues ? <span style={{ color: 'var(--danger)' }}>{r.issues}</span> : r.sub ? 0 : '-') },
-                { key: 'at', label: '제출 시각', render: (r) => dt(r.at) },
-              ].filter(Boolean)}
-            />
-          </Card>
+          <DeptGrid rows={shown} filter={filter} onClearFilter={() => setFilter('')} showProject={!scope.project_code} onOpen={setOpenId} />
         </>
       ))}
       {open && <DeptDrawer row={open} month={scope.work_month} edit={edit} onClose={close} />}
