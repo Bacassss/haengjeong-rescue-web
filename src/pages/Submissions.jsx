@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Lock, PencilLine, Plus, Trash2, Upload } from 'lucide-react'
 import { api, form } from '../api'
 import { Link } from 'react-router-dom'
-import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Stat, Table, Tabs, dt, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Rrn, Stat, Table, Tabs, composing, dt, fieldErrors, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+import { Pii } from '../pii'
 import { ADMIN, HEAD, STAFF, canApprove, canSubmit } from '../roles'
 
 // 검증 오류의 항목 이름은 엑셀 머리글 그대로 온다. 화면의 다른 곳과 같은 말로 보여 준다.
@@ -45,8 +46,8 @@ export default function Submissions() {
     <>
       <PageHead title={user.role === STAFF || user.role === HEAD ? '부서 자료 제출' : '부서 제출 포털'} desc="부서 담당자가 월별 인건비 자료를 제출하고 부서장이 승인·반려합니다.">
         <button className="btn" onClick={() => api.download('/api/submissions/template').catch((e) => toast(e.message, 'error'))}>표준 양식 받기</button>
-        {edit && <button className="btn" onClick={() => setEntry({ source: mine })} disabled={waiting} title={waiting ? '승인을 기다리는 중에는 고칠 수 없습니다' : undefined}><PencilLine size={16} />웹으로 입력</button>}
-        {edit && <button className="btn primary" onClick={upload} disabled={waiting} title={waiting ? '승인을 기다리는 중에는 고칠 수 없습니다' : undefined}><Upload size={16} />양식 업로드</button>}
+        {edit && <button className="btn" onClick={() => setEntry({ source: mine, target: mine ? pick(mine) : pick(scope) })} disabled={waiting || list.loading} title={waiting ? '승인을 기다리는 중에는 고칠 수 없습니다' : undefined}><PencilLine size={16} />웹으로 입력</button>}
+        {edit && <button className="btn primary" onClick={upload} disabled={waiting || list.loading} title={waiting ? '승인을 기다리는 중에는 고칠 수 없습니다' : undefined}><Upload size={16} />양식 업로드</button>}
       </PageHead>
       {user.role === STAFF ? (
         <Alert type="info">
@@ -85,90 +86,158 @@ export default function Submissions() {
         />
       </Card>
       {sel && <SubmissionDetail id={sel} mode={edit ? 'edit' : 'view'} onClose={() => setSel(null)} onChanged={list.reload}
-        onEdit={(source) => { setSel(null); setEntry({ source }) }} />}
-      {entry && <WebEntry source={entry.source} onClose={() => setEntry(null)} onSaved={(r) => { list.reload(); setEntry(null); setSel(r.submission_id) }} />}
+        onEdit={(source) => { setSel(null); setEntry({ source, target: pick(source) }) }} />}
+      {entry && <WebEntry source={entry.source} target={entry.target} onClose={() => setEntry(null)} onSaved={(r) => { list.reload(); setEntry(null); setSel(r.submission_id) }} />}
       {modal}
     </>
   )
 }
 
 // 웹 입력에서 받는 항목. 서버가 `260101`, `1,234,000원` 같은 입력도 표준 형식으로 바꾼다
+// [키, 이름, 칸 너비(em), 종류] 종류: text·pii·date·count·money
 const ENTRY = [
-  ['name', '성명', 7], ['resident_num', '주민등록번호', 10], ['start_date', '시작일', 7], ['last_work_date', '마지막근무일', 7],
-  ['month_note', '적요', 8], ['full_days', '전일근무', 4], ['contract_hours', '근로시간', 4], ['hourly_wage', '시급', 6],
-  ['claim_total', '청구 합계', 7], ['deduction_total', '공제 합계', 7], ['net_pay', '실지급액', 7],
-  ['bank_name', '은행', 5], ['bank_account', '계좌번호', 9], ['account_holder', '예금주', 5],
+  ['name', '성명', 7, 'pii'], ['resident_num', '주민등록번호', 10, 'rrn'], ['start_date', '시작일', 7, 'date'], ['last_work_date', '마지막근무일', 7, 'date'],
+  ['month_note', '적요', 8, 'note'], ['full_days', '전일근무', 4, 'count'], ['contract_hours', '근로시간', 4, 'count'], ['hourly_wage', '시급', 6, 'money'],
+  ['claim_total', '청구 합계', 7, 'money'], ['deduction_total', '공제 합계', 7, 'money'], ['net_pay', '실지급액', 7, 'money'],
+  ['bank_name', '은행', 5, 'text'], ['bank_account', '계좌번호', 9, 'account'], ['account_holder', '예금주', 5, 'pii'],
 ]
-const PII = ['resident_num', 'bank_account']
+// 원문을 다시 불러오지 않는 칸, 개인정보 가림 대상 칸
+const SECRET = ['resident_num', 'bank_account']
+export const PII_KEYS = ['name', 'resident_num', 'bank_account', 'account_holder', 'phone', 'mobile']
 const blank = () => Object.fromEntries(ENTRY.map(([k]) => [k, '']))
+const pick = (x) => ({ project_code: x.project_code, department_code: x.department_code, work_month: x.work_month })
+// 칸 하나를 화면에서 먼저 확인한다 (형식 변환은 서버가 하므로 확실히 틀린 값만 막는다)
+const cellError = (kind, raw) => {
+  const v = String(raw ?? '').trim()
+  if (!v) return null
+  if (kind === 'rrn') return /^\d{6}-?\d{7}$/.test(v.replace(/\s/g, '')) ? null : '숫자 13자리(000000-0000000)'
+  if (kind === 'account') return /^[0-9-]{1,50}$/.test(v.replace(/\s/g, '')) ? null : '숫자와 -만'
+  if (kind === 'count' || kind === 'money') {
+    const n = Number(v.replace(/[,\s원]/g, ''))
+    if (!Number.isFinite(n)) return '숫자만'
+    if (n < 0) return '0 이상'
+    if (kind === 'count' && n > 1000) return '너무 큰 값'
+    if (kind === 'money' && n > 1e11) return '너무 큰 금액'
+    return null
+  }
+  if (kind === 'date') return /^[\d.\-/ ]{4,10}$/.test(v) ? null : '날짜 (예: 2026-01-02, 260102)'
+  if (kind === 'note') return v.length > 200 ? '200자 이하' : null
+  return v.length > 50 ? '50자 이하' : null
+}
 
 // 우리 부서 월별 근무 자료를 웹에서 직접 입력해 임시저장한다. 반려·승인된 뒤에 저장하면 새 차수가 된다(재제출)
-function WebEntry({ source, onClose, onSaved }) {
-  const { scope, toast } = useApp()
+// 저장 범위(사업·부서·업무월)는 창을 연 순간 고정한다: 원본 차수를 고칠 때는 원본의 범위, 새로 입력할 때는 그때 고른 범위.
+// 창이 열려 있는 동안에는 상단 조회 범위를 바꿀 수 없다.
+function WebEntry({ source, target, onClose, onSaved }) {
+  const { toast, setScopeLock } = useApp()
   const depts = useDeptNames()
   const [rows, setRows] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [errs, setErrs] = useState({}) // 'i.key' → 문구
+  const running = useRef(false)
+  const box = useRef(null)
   const sub = useApi(source ? `/api/submissions/${source.id}/versions/${source.latest.version}` : null)
+  useEffect(() => { setScopeLock?.('웹 입력 창을 닫은 뒤에 범위를 바꿀 수 있습니다'); return () => setScopeLock?.(null) }, [setScopeLock])
   // 지난 차수 내용을 불러와 고칠 수 있게 한다. 주민번호·계좌번호는 화면에 원문이 오지 않아 다시 입력해야 한다
   useEffect(() => {
     if (rows) return
     if (!source) return setRows([blank()])
-    if (sub.data) setRows(sub.data.rows.length ? sub.data.rows.map((r) => Object.fromEntries(ENTRY.map(([k]) => [k, PII.includes(k) ? '' : r[k] ?? '']))) : [blank()])
+    if (sub.data) setRows(sub.data.rows.length ? sub.data.rows.map((r) => Object.fromEntries(ENTRY.map(([k]) => [k, SECRET.includes(k) ? '' : r[k] ?? '']))) : [blank()])
   }, [source, sub.data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const ready = scope.project_code && scope.department_code
-  const set = (i, k, v) => setRows((l) => l.map((r, n) => (n === i ? { ...r, [k]: v } : r)))
+  const ready = target.project_code && target.department_code && target.work_month
+  const set = (i, k, v) => {
+    setRows((l) => l.map((r, n) => (n === i ? { ...r, [k]: v } : r)))
+    if (errs[`${i}.${k}`]) setErrs((x) => ({ ...x, [`${i}.${k}`]: null }))
+  }
+  const focusCell = (key) => requestAnimationFrame(() => box.current?.querySelector(`[data-cell="${key}"]`)?.focus())
   const save = async () => {
+    if (running.current) return
+    const filled = rows.map((r, i) => [r, i]).filter(([r]) => Object.values(r).some((v) => String(v).trim()))
+    const bad = {}
+    filled.forEach(([r, i]) => ENTRY.forEach(([k, , , kind]) => { const m = cellError(kind, r[k]); if (m) bad[`${i}.${k}`] = m }))
+    if (!filled.length) bad['0.name'] = '한 줄 이상 입력하세요'
+    setErrs(bad)
+    if (Object.keys(bad).length) { setError(null); return focusCell(Object.keys(bad)[0]) }
+    running.current = true
     setBusy(true)
     setError(null)
     try {
-      const body = rows.filter((r) => Object.values(r).some((v) => String(v).trim())).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v).trim() || null])))
-      const r = await api.put('/api/submissions/draft', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month, rows: body })
+      const body = filled.map(([r]) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, (SECRET.includes(k) ? String(v).replace(/\s/g, '') : String(v).trim()) || null])))
+      const r = await api.put('/api/submissions/draft', { project_code: target.project_code, department_code: target.department_code, work_month: target.work_month, rows: body })
       toast(`${r.version.version}차 임시저장 완료 · 반드시 수정할 오류 ${r.blocking_issues}건`)
       onSaved(r)
     } catch (e) {
-      setError(e)
+      // 422의 위치(rows.0.resident_num)를 화면의 행·칸으로 옮긴다. 보낸 줄 번호를 화면 줄 번호로 되돌린다
+      const fe = {}
+      for (const [loc, msg] of Object.entries(fieldErrors(e))) {
+        const m = loc.match(/^rows\.(\d+)\.(\w+)$/)
+        if (m && filled[+m[1]] && ENTRY.some(([k]) => k === m[2])) fe[`${filled[+m[1]][1]}.${m[2]}`] = msg
+      }
+      setErrs(fe)
+      if (Object.keys(fe).length) focusCell(Object.keys(fe)[0])
+      setError(Object.keys(fe).length ? new Error(`입력값을 확인하세요. 빨간 칸 ${Object.keys(fe).length}곳에 문제가 있습니다.`) : e)
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
   const status = source?.latest.status
+  const errList = Object.entries(errs).filter(([, m]) => m)
   return (
-    <Modal wide title="웹으로 입력" sub={ready ? `${depts?.get(scope.department_code) ?? scope.department_code} · ${scope.work_month}` : undefined} onClose={onClose}
+    <Modal wide title="웹으로 입력" sub={ready ? `${depts?.get(target.department_code) ?? target.department_code} · ${target.work_month} (이 범위로 저장합니다)` : undefined} onClose={onClose}
       footer={<>
         <button className="btn" onClick={onClose}>취소</button>
-        <button className="btn primary" onClick={save} disabled={busy || !ready || !rows}>{busy && <Loader2 size={15} className="spin" />}{busy ? '저장 중…' : '임시저장'}</button>
+        <button className="btn primary" onClick={save} disabled={busy || !ready || !rows} aria-busy={busy || undefined}>{busy && <Loader2 size={15} className="spin" />}{busy ? '저장 중…' : '임시저장'}</button>
       </>}>
-      {!ready && <Alert type="warn">상단에서 사업과 부서를 먼저 고르세요.</Alert>}
+      {!ready && <Alert type="warn">상단에서 사업과 부서를 먼저 고른 뒤 다시 여세요.</Alert>}
       <Alert type="info">
         {status === 'rejected' || status === 'approved' ? `${source.latest.version}차 내용을 불러왔습니다. 저장하면 ${source.latest.version + 1}차 임시저장본이 만들어지고, 확인한 뒤 다시 제출합니다.` : '저장하면 임시저장본 내용 전체가 이 표로 바뀝니다. 확인한 뒤 제출합니다.'}
         {source && '\n주민등록번호·계좌번호는 보안상 원문을 불러오지 않습니다. 다시 입력하지 않으면 빈 값으로 저장되어 오류로 표시됩니다.'}
       </Alert>
       <ErrorBox error={error || sub.error} />
       {!rows ? <div className="skel" style={{ width: '60%' }} /> : (
-        <div className="table-wrap entry">
+        <div className="table-wrap entry" ref={box}>
           <table>
             <thead><tr><th>#</th>{ENTRY.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i}>
                   <td className="muted">{i + 1}</td>
-                  {ENTRY.map(([k, l, w]) => <td key={k}><input className="input sm" style={{ width: `${w}em` }} value={r[k]} onChange={(e) => set(i, k, e.target.value)} aria-label={`${i + 1}행 ${l}`} autoComplete="off" /></td>)}
-                  <td><button type="button" className="icon-btn" style={{ width: 30, height: 30 }} onClick={() => setRows((l) => (l.length > 1 ? l.filter((_, n) => n !== i) : [blank()]))} aria-label={`${i + 1}행 지우기`}><Trash2 size={15} /></button></td>
+                  {ENTRY.map(([k, l, w]) => {
+                    const er = errs[`${i}.${k}`]
+                    return (
+                      <td key={k}>
+                        <input className={`input sm${PII_KEYS.includes(k) ? ' pii' : ''}${er ? ' invalid' : ''}`} style={{ width: `${w}em` }} value={r[k]} data-cell={`${i}.${k}`}
+                          onChange={(e) => set(i, k, e.target.value)} aria-label={`${i + 1}행 ${l}`} aria-invalid={er ? true : undefined} title={er || undefined} autoComplete="off"
+                          maxLength={k === 'month_note' ? 200 : 60} onKeyDown={(e) => { if (composing(e)) e.preventDefault() }} />
+                      </td>
+                    )
+                  })}
+                  <td><button type="button" className="icon-btn" style={{ width: 30, height: 30 }} onClick={() => { setErrs({}); setRows((l) => (l.length > 1 ? l.filter((_, n) => n !== i) : [blank()])) }} aria-label={`${i + 1}행 지우기`}><Trash2 size={15} /></button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {rows && <button type="button" className="btn sm" style={{ marginTop: 12 }} onClick={() => setRows((l) => [...l, blank()])}><Plus size={14} />행 추가</button>}
+      {errList.length > 0 && (
+        <ul className="field-err" role="alert" style={{ margin: '10px 0 0', paddingLeft: 18 }}>
+          {errList.slice(0, 8).map(([key, m]) => {
+            const [i, k] = key.split('.')
+            return <li key={key}><button type="button" className="link-btn" onClick={() => focusCell(key)}>{+i + 1}행 {ENTRY.find(([x]) => x === k)?.[1]}</button>: {m}</li>
+          })}
+          {errList.length > 8 && <li>외 {errList.length - 8}곳</li>}
+        </ul>
+      )}
+      {rows && <button type="button" className="btn sm" style={{ marginTop: 12 }} onClick={() => setRows((l) => [...l, blank()])} disabled={rows.length >= 2000}><Plus size={14} />행 추가</button>}
     </Modal>
   )
 }
 
 const ROW_COLS = [
-  { key: 'name', label: '성명' },
-  { key: 'resident_num_masked', label: '주민번호', render: (r) => <span className="rrn">{r.resident_num_masked || '-'}</span> },
+  { key: 'name', label: '성명', render: (r) => <Pii>{r.name}</Pii> },
+  { key: 'resident_num_masked', label: '주민번호', render: (r) => <Rrn v={r.resident_num_masked} /> },
   { key: 'full_days', label: '만근일', num: true, render: (r) => `${num(r.full_days)}일` },
   { key: 'claim_total', label: '청구액', num: true, render: (r) => won(r.claim_total) },
   { key: 'deduction_total', label: '공제액', num: true, render: (r) => won(r.deduction_total) },
@@ -178,10 +247,11 @@ const ROW_COLS = [
 
 export const ISSUE_COLS = [
   { key: 'title', label: '오류', render: (r) => <><Badge v={r.blocking ? 'rejected' : 'needs_review'}>{r.blocking ? '반드시 수정' : '확인 후 진행'}</Badge> {r.title}</> },
-  { key: 'person_name', label: '대상자' },
+  { key: 'person_name', label: '대상자', render: (r) => (r.person_name ? <Pii>{r.person_name}</Pii> : '-') },
   { key: 'field_label', label: '항목', render: (r) => FIELD_NAME[r.field_label] ?? r.field_label ?? '-' },
-  { key: 'actual_val', label: '입력값' },
-  { key: 'expected_val', label: '맞는 값' },
+  // 입력값·맞는 값에는 주민번호·계좌가 올 수 있어 가림 대상
+  { key: 'actual_val', label: '입력값', render: (r) => (r.actual_val == null ? '-' : <Pii>{r.actual_val}</Pii>) },
+  { key: 'expected_val', label: '맞는 값', render: (r) => (r.expected_val == null ? '-' : <Pii>{r.expected_val}</Pii>) },
   { key: 'src', label: '엑셀 위치', render: (r) => (r.source.row_index ? `${r.source.sheet_name || ''} ${r.source.row_index}행` : '-') },
   { key: 'res', label: '상태', render: (r) => (r.is_resolved ? <Badge v="completed">해결</Badge> : <Badge v="needs_review">미해결</Badge>) },
 ]
@@ -207,15 +277,22 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
   const approveOk = canApprove(user.role) && (mode === 'approve' || (mode === 'edit' && user.role === ADMIN))
   const refresh = () => { sub.reload(); detail.reload(); onChanged() }
 
+  // 제출 같은 상태 전이는 진행 중 다시 누를 수 없게 잠그고, 끝나면(성공·실패 모두) 최신 상태를 다시 불러온다
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
   const act = async (fn) => {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
     setError(null)
-    try { await fn(); refresh() } catch (e) { setError(e) }
+    try { await fn() } catch (e) { setError(e) } finally { running.current = false; setBusy(false); refresh() }
   }
+  const get = (path) => api.download(path).catch((e) => setError(e))
 
   const approve = () => open({
     title: '승인',
     intro: '승인하면 제출이 확정되고 이 버전은 잠깁니다.',
-    fields: [{ name: 'official_doc_no', label: '공문 번호', hint: '승인 공문 번호를 적으면 승인 기록에 함께 남습니다. 비워 두어도 승인됩니다.' }],
+    fields: [{ name: 'official_doc_no', label: '공문 번호', maxLength: 50, hint: '승인 공문 번호를 적으면 승인 기록에 함께 남습니다. 비워 두어도 승인됩니다.' }],
     submitLabel: '승인',
     onSubmit: async (x) => { await api.post(`/api/submissions/${id}/approve`, { official_doc_no: x.official_doc_no || null }); refresh(); return '승인했습니다.' },
   })
@@ -230,7 +307,7 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
   const claimScan = () => open({
     title: '서명 청구서 스캔 업로드',
     intro: '서명을 모두 받은 부서 청구서 스캔본과 문서 아래의 확인 코드를 입력합니다.',
-    fields: [{ name: 'content_code', label: '확인 코드', required: true }, { name: 'file', label: '스캔 파일', type: 'file', required: true, accept: '.pdf,.jpg,.jpeg,.png' }],
+    fields: [{ name: 'content_code', label: '확인 코드', required: true, maxLength: 64 }, { name: 'file', label: '스캔 파일', type: 'file', required: true, accept: '.pdf,.jpg,.jpeg,.png' }],
     submitLabel: '업로드',
     onSubmit: async (x) => { await api.post(`/api/signatures/versions/${d.version.id}/payment_claim/scan`, form(x)); docs.reload() },
   })
@@ -239,11 +316,11 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
     <Modal wide title={sub.data ? `${depts?.get(sub.data.department_code) ?? sub.data.department_code} · ${sub.data.work_month} 제출` : '제출'} onClose={onClose}
       footer={d && latest && <>
         {edit && status === 'draft' && <button className="btn" onClick={attach}>공문 첨부</button>}
-        {edit && (status === 'draft' || status === 'rejected' || status === 'approved') && onEdit && <button className="btn" onClick={() => onEdit({ id, latest: d.version })}><PencilLine size={15} />{status === 'draft' ? '웹으로 고치기' : status === 'rejected' ? '고쳐서 다시 제출' : '수정본 만들기'}</button>}
+        {edit && (status === 'draft' || status === 'rejected' || status === 'approved') && onEdit && <button className="btn" disabled={busy} onClick={() => onEdit({ id, latest: d.version, project_code: sub.data.project_code, department_code: sub.data.department_code, work_month: sub.data.work_month })}><PencilLine size={15} />{status === 'draft' ? '웹으로 고치기' : status === 'rejected' ? '고쳐서 다시 제출' : '수정본 만들기'}</button>}
         {/* 버튼 이름은 "제출"로 두고, 제출할 수 없는 이유는 버튼 옆 문구로 알린다 */}
         {edit && status === 'draft' && d.blocking_issues > 0 && <span className="muted">반드시 수정할 오류를 먼저 해결하세요</span>}
-        {edit && status === 'draft' && <button className="btn primary" disabled={d.blocking_issues > 0}
-          onClick={() => act(() => api.post(`/api/submissions/${id}/submit`))}>제출</button>}
+        {edit && status === 'draft' && <button className="btn primary" disabled={d.blocking_issues > 0 || busy} aria-busy={busy || undefined}
+          onClick={() => act(() => api.post(`/api/submissions/${id}/submit`))}>{busy ? '제출 중…' : '제출'}</button>}
         {!edit && !approveOk && status === 'draft' && <span className="muted"><Lock size={13} style={{ verticalAlign: '-2px' }} /> 조회 전용 · 입력·제출은 부서 담당자가 합니다</span>}
         {status === 'submitted' && approveOk && <><button className="btn danger" onClick={reject}>반려</button><button className="btn primary" onClick={approve}>승인</button></>}
       </>}>
@@ -273,22 +350,22 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
             {tab === 'issues' && <Table rows={d.issues} columns={ISSUE_COLS} empty="오류가 없습니다." />}
             {tab === 'docs' && <Table rows={d.official_docs} empty="첨부한 공문이 없습니다." columns={[
               { key: 'original_filename', label: '파일' }, { key: 'created_at', label: '첨부 시각', render: (r) => dt(r.created_at) },
-              { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => api.download(`/api/submissions/${id}/official-docs/${r.id}`)}>받기</button> },
+              { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => get(`/api/submissions/${id}/official-docs/${r.id}`)}>받기</button> },
             ]} />}
             {tab === 'sign' && (
               <>
                 <div className="card-head"><span className="muted">확인서·청구서 서명 상태</span>
                   <div className="actions">
-                    <button className="btn sm" onClick={() => api.download(`/api/signatures/versions/${d.version.id}/payment_claim/pdf`)}>부서 청구서 PDF</button>
+                    <button className="btn sm" onClick={() => get(`/api/signatures/versions/${d.version.id}/payment_claim/pdf`)}>부서 청구서 PDF</button>
                     {edit && <button className="btn sm primary" onClick={claimScan}>서명본 업로드</button>}
                   </div>
                 </div>
                 <Table {...docs} rows={docs.data} columns={[
-                  { key: 'name', label: '성명' },
+                  { key: 'name', label: '성명', render: (r) => <Pii>{r.name}</Pii> },
                   { key: 'doc_type', label: '문서', render: (r) => (r.doc_type === 'payment_claim' ? '청구서' : '근무확인서') },
                   { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
                   { key: 'doc_version', label: '문서 차수' },
-                  { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => api.download(`/api/signatures/versions/${d.version.id}/rows/${r.row_id}/${r.doc_type}/pdf`)}>PDF</button> },
+                  { key: 'a', label: '', render: (r) => <button className="btn sm" onClick={() => get(`/api/signatures/versions/${d.version.id}/rows/${r.row_id}/${r.doc_type}/pdf`)}>PDF</button> },
                 ]} />
               </>
             )}

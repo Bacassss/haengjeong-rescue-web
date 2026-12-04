@@ -1,5 +1,6 @@
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../api'
 import { ArrowRight, CalendarDays, CheckCircle2, CircleDashed, Clock3, PencilLine, XCircle } from 'lucide-react'
 import { Alert, Badge, Bar, Card, PageHead, Stat, Table, dt, num, projName, today, useApi, useApp, useDeptNames } from '../ui'
 
@@ -20,6 +21,23 @@ const dday = (d) => {
   return n > 0 ? `D-${n}` : n === 0 ? '오늘' : `${-n}일 지남`
 }
 
+// 일정마다 제출 대상 부서 확정본을 불러온다. 일정이 바뀌지 않으면 다시 부르지 않고, 늦게 온 응답은 버린다
+function useTargets(schedules) {
+  const ids = schedules.map((s) => s.id).join(',')
+  const [state, setState] = useState({ ids: null, map: {} })
+  useEffect(() => {
+    if (!ids) return
+    let alive = true
+    Promise.allSettled(schedules.map((s) => api.get(`/api/deadlines/${s.id}/submission-targets`))).then((res) => {
+      if (!alive) return
+      setState({ ids, map: Object.fromEntries(schedules.map((s, i) => [s.project_code, res[i].status === 'fulfilled' ? res[i].value : null])) })
+    })
+    return () => { alive = false }
+  }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ids) return { map: {}, loading: false }
+  return { map: state.ids === ids ? state.map : {}, loading: state.ids !== ids }
+}
+
 export default function Board() {
   const { scope } = useApp()
   const names = useDeptNames()
@@ -27,21 +45,38 @@ export default function Board() {
   const subs = useApi('/api/submissions', q)
   const depts = useApi('/api/departments')
   const sched = useApi('/api/deadlines', { project_code: scope.project_code || undefined, work_month: scope.work_month })
+  const schedules = Array.isArray(sched.data) ? sched.data.filter((x) => x.work_month === scope.work_month) : []
+  const targets = useTargets(schedules)
 
-  // 부서 목록(범위 안) + 제출 목록을 합쳐 부서마다 한 줄
+  // 승인 완료율의 분모: 사업마다 확정된 제출 대상 부서. 확정 전인 사업은 활성 부서 전체를 쓰고 그 사실을 화면에 적는다
   const byKey = new Map((subs.data || []).map((s) => [`${s.project_code}|${s.department_code}`, s]))
-  const base = (depts.data || []).filter((d) => d.is_active !== false && (!scope.project_code || d.project_code === scope.project_code) && (!scope.department_code || d.department_code === scope.department_code))
-  const keys = new Set([...base.map((d) => `${d.project_code}|${d.department_code}`), ...byKey.keys()])
-  const rows = [...keys].map((k) => {
-    const [project_code, department_code] = k.split('|')
-    const s = byKey.get(k)
-    return { id: k, project_code, department_code, state: s ? (STATE[s.latest.status] ? s.latest.status : 'draft') : 'none', sub: s, rows: s?.rows ?? null, open_issues: s?.open_issues ?? null }
-  }).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
+  const active = (depts.data || []).filter((d) => d.is_active !== false && (!scope.project_code || d.project_code === scope.project_code) && (!scope.department_code || d.department_code === scope.department_code))
+  const projects = [...new Set([...active.map((d) => d.project_code), ...(subs.data || []).map((s) => s.project_code), ...schedules.map((s) => s.project_code)])]
+  const basis = projects.map((pc) => {
+    const t = targets.map[pc]
+    const confirmed = t && t.confirmed_revision !== null && t.confirmed_revision !== undefined
+    const list = confirmed
+      ? t.departments.filter((d) => d.confirmed_included && (!scope.department_code || d.department_code === scope.department_code)).map((d) => d.department_code)
+      : [...new Set([...active.filter((d) => d.project_code === pc).map((d) => d.department_code), ...(subs.data || []).filter((s) => s.project_code === pc).map((s) => s.department_code)])]
+    return { pc, confirmed, list, changed: confirmed && t.has_unconfirmed_changes, schedule: schedules.some((s) => s.project_code === pc) }
+  })
+  const rows = basis.flatMap(({ pc, list }) => list.map((department_code) => {
+    const s = byKey.get(`${pc}|${department_code}`)
+    return { id: `${pc}|${department_code}`, project_code: pc, department_code, state: s ? (STATE[s.latest.status] ? s.latest.status : 'draft') : 'none', sub: s, rows: s?.rows ?? null, open_issues: s?.open_issues ?? null }
+  })).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
+  // 확정 대상에서 빠졌지만 제출이 있는 부서는 분모에 넣지 않고 따로 알린다
+  const outside = (subs.data || []).filter((s) => basis.some((b) => b.pc === s.project_code && b.confirmed) && !rows.some((r) => r.id === `${s.project_code}|${s.department_code}`))
   const count = (st) => rows.filter((r) => r.state === st).length
   const total = rows.length
   const rate = total ? Math.round((count('approved') / total) * 100) : 0
-  const loading = subs.loading || depts.loading
-  const schedules = Array.isArray(sched.data) ? sched.data.filter((x) => x.work_month === scope.work_month) : []
+  const loading = subs.loading || depts.loading || sched.loading || targets.loading
+  const allConfirmed = basis.length > 0 && basis.every((b) => b.confirmed)
+  const someConfirmed = basis.some((b) => b.confirmed)
+  const basisText = allConfirmed
+    ? `분모: 마감·독촉에서 확정한 제출 대상 ${total}개 부서`
+    : someConfirmed
+      ? `분모: 확정한 사업은 제출 대상 부서, 확정 전인 사업(${basis.filter((b) => !b.confirmed).map((b) => projName(names, b.pc)).join(', ')})은 활성 부서 전체 · 합계 ${total}개 부서`
+      : `분모: 제출 대상 부서가 아직 확정되지 않아 활성 부서 전체 ${total}곳`
 
   return (
     <>
@@ -49,8 +84,15 @@ export default function Board() {
         <Link to="/deadlines" className="btn">마감·독촉으로<ArrowRight size={15} /></Link>
       </PageHead>
       {subs.error && <Alert type={subs.error.status === 403 ? 'warn' : 'error'}>{subs.error.status === 403 ? '지금 계정으로는 제출 현황을 볼 수 없습니다.' : subs.error.message}</Alert>}
+      {!loading && (
+        <Alert type={allConfirmed ? 'info' : 'warn'}>
+          {basisText}.{!allConfirmed && ' 마감·독촉에서 제출 대상 부서를 확정하면 확정 대상 기준으로 계산합니다.'}
+          {basis.some((b) => b.changed) && ' 확정한 뒤 바뀐 대상이 있어 다시 확정이 필요합니다.'}
+          {outside.length > 0 && `\n제출 대상에서 제외된 부서의 제출 ${outside.length}건은 완료율에 넣지 않았습니다.`}
+        </Alert>
+      )}
       <div className="grid grid-4">
-        <Stat icon={CheckCircle2} tone="green" label="승인 완료율" value={rate} unit="%" loading={loading} hint={`승인 ${count('approved')} / 전체 ${total}개 부서`} />
+        <Stat icon={CheckCircle2} tone="green" label="승인 완료율" value={rate} unit="%" loading={loading} hint={`승인 ${count('approved')} / 대상 ${total}개 부서`} />
         <Stat icon={Clock3} label="승인 대기" value={count('submitted')} unit="곳" loading={loading} attn={count('submitted') > 0} />
         <Stat icon={CircleDashed} tone="yellow" label="미제출 · 작성 중" value={count('none') + count('draft')} unit="곳" loading={loading} hint={`미제출 ${count('none')} · 작성 중 ${count('draft')}`} />
         <Stat icon={XCircle} tone="gray" label="반려" value={count('rejected')} unit="곳" loading={loading} attn={count('rejected') > 0} />

@@ -4,15 +4,20 @@ export const STAFF = 'department_staff'
 export const HEAD = 'department_head'
 export const OFFICER = 'payroll_officer'
 export const ADMIN = 'system_admin'
+export const VIEWER = 'viewer'
 
 export const isDeptRole = (role) => role === STAFF || role === HEAD
 // 우리 부서 자료 입력·업로드·임시저장·제출
 export const canSubmit = (role) => role === STAFF || role === ADMIN
 // 제출본 승인·반려
 export const canApprove = (role) => role === HEAD || role === ADMIN
+// 업무 화면의 변경 작업(참여자 등록·수정, 계산·정산, 변경 확인, 오류 수정, 업로드, 일정 등). 조회자·알 수 없는 역할은 조회만
+export const canEdit = (role) => role === OFFICER || role === ADMIN
+// 주민번호 원문 조회: 출력 권한이 있어도 조회자는 안 된다 (서버 can_view_pii 와 같은 규칙)
+export const canRevealPii = (user) => !!user?.pii_access && user.role !== VIEWER
 
 // 로그인 직후 처음 보는 화면
-export const homeOf = (role) => (role === STAFF ? '/submissions' : role === HEAD ? '/approvals' : '/')
+export const homeOf = (role) => (role === STAFF ? '/submissions' : role === HEAD ? '/approvals' : role === VIEWER ? '/board' : MENU[role] ? '/' : '/notifications')
 
 // 사이드바 묶음과 화면 경로. 순서대로 보인다
 const OFFICE = [
@@ -25,6 +30,13 @@ export const MENU = {
   [STAFF]: [['부서 업무', ['/submissions', '/history']]],
   [HEAD]: [['부서 업무', ['/submissions', '/approvals', '/history']]],
   [OFFICER]: OFFICE,
+  // 조회자: 서버가 조회를 허용하는 화면만, 변경 버튼 없이 (대시보드·업로드·검증 수정·보험·양식 출력·마감 관리는 서버가 막는다)
+  [VIEWER]: [
+    ['업무', ['/participants']],
+    ['자료 취합·검증', ['/submissions', '/changes']],
+    ['인건비·보험', ['/payroll', '/settlements']],
+    ['제출·마감', ['/board']],
+  ],
   [ADMIN]: [
     ['업무', ['/', '/participants']],
     ['자료 취합·검증', ['/submissions', '/approvals', '/ingest', '/validation', '/changes']],
@@ -33,8 +45,8 @@ export const MENU = {
     ['관리', ['/admin/users', '/admin/departments', '/history', '/admin/audit', '/admin/errors', '/admin/retention']],
   ],
 }
-// 그 밖의 역할(조회자 등)은 인건비 담당자 업무 화면을 보되, 실제 조회 가능 여부는 서버가 정한다
-export const menuOf = (role) => MENU[role] ?? OFFICE
+// 알 수 없는 역할은 가장 좁게: 업무 메뉴 없이 알림만 (처음 화면도 알림)
+export const menuOf = (role) => MENU[role] ?? []
 
 // 부서 역할에게는 같은 화면을 하는 일에 맞는 이름으로 보여 준다
 export const LABEL_FOR = { [STAFF]: { '/submissions': '부서 자료 제출' }, [HEAD]: { '/submissions': '부서 자료 제출' } }

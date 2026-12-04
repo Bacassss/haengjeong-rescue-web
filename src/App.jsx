@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell, Building2, CircleHelp, CalendarClock, Calculator, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Command, Eye, EyeOff,
-  FileDown, FileSpreadsheet, GitCompare, History, KeyRound, LayoutDashboard, ListChecks, Loader2, LogOut, PanelLeftClose, PanelLeftOpen,
+  FileDown, FileSpreadsheet, GitCompare, History, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, PanelLeftClose, PanelLeftOpen,
   ScrollText, RotateCw, Search, Send, ShieldAlert, ShieldCheck, Trash2, TriangleAlert, Users as UsersIcon, UserCog, Wallet, XCircle,
 } from 'lucide-react'
 import { api, getToken, setToken } from './api'
 import { Intro, Tour, tourSeen } from './agents'
 import { JinjuScape } from './scape'
-import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
+import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, composing, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
 import { displayName } from './names'
 import { HEAD, OFFICER, STAFF, ADMIN, LABEL_FOR, homeOf, isDeptRole, menuOf, ownScope } from './roles'
+import { Pii, piiText, setPiiMask, usePiiMask } from './pii'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -177,15 +178,26 @@ function AuthSteps() {
 const IDLE_MIN = 5
 const ACTIVITY = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']
 
+// 가린 상태는 이 탭 세션에 저장해 새로고침해도 풀리지 않는다. '업무로 돌아가기'를 눌러야만 풀린다 (로그아웃하면 지운다)
+const LOCK_KEY = 'privacy-lock'
+const readLock = () => { try { return JSON.parse(sessionStorage.getItem(LOCK_KEY)) || null } catch { return null } }
+const clearLock = () => sessionStorage.removeItem(LOCK_KEY)
 function usePrivacy() {
-  const [lock, setLock] = useState(null) // { at, idle }
+  const [lock, setLockState] = useState(readLock) // { at, idle }
+  const setLock = useCallback((next) => setLockState((l) => {
+    const v = typeof next === 'function' ? next(l) : next
+    if (v) sessionStorage.setItem(LOCK_KEY, JSON.stringify(v))
+    else clearLock()
+    return v
+  }), [])
   useEffect(() => {
     let last = Date.now()
     const on = () => { last = Date.now() }
     ACTIVITY.forEach((e) => window.addEventListener(e, on, { passive: true, capture: true }))
     const t = setInterval(() => { if (Date.now() - last >= IDLE_MIN * 60000) setLock((l) => l || { at: last + IDLE_MIN * 60000, idle: true }) }, 10000)
+    // 다른 탭에서 같은 세션 저장소를 쓰지는 않지만, 이 탭에서 저장값이 지워지면(로그아웃) 따라간다
     return () => { clearInterval(t); ACTIVITY.forEach((e) => window.removeEventListener(e, on, { capture: true })) }
-  }, [])
+  }, [setLock])
   return [lock, setLock]
 }
 
@@ -207,10 +219,10 @@ function Privacy({ user, lock, onBack }) {
       <div className="privacy-col">
         <time className="privacy-clock">{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
         <p className="privacy-date">{now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
-        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
+        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title"><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role]}</small></div></div>
         <span className="privacy-pill"><EyeOff size={14} />{lock.idle ? `${IDLE_MIN}분 동안 작업이 없어 화면을 가렸습니다` : '자리 비움'} · {mins < 1 ? '방금' : `${mins}분 전부터`}</span>
         <button className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
-        <p className="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
+        <p className="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 새로고침해도 가림은 풀리지 않습니다. 돌아가면 보던 화면으로 이어지며, 저장하지 않은 입력은 사라질 수 있습니다.</p>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
     </div>,
@@ -235,10 +247,12 @@ function Login({ onLogin }) {
   const [busy, setBusy] = useState(false)
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
+    if (!v.username.trim() || !v.password) return setError(new Error('아이디와 비밀번호를 입력하세요.'))
     setBusy(true)
     setError(null)
     try {
-      const r = await api.post('/api/auth/login', v)
+      const r = await api.post('/api/auth/login', { ...v, username: v.username.trim() })
       setToken(r.token)
       onLogin(r.user)
     } catch (err) {
@@ -270,7 +284,7 @@ function Login({ onLogin }) {
         <Lanterns />
       </aside>
       <div className="auth-form">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} onKeyDown={(e) => { if (composing(e)) e.preventDefault() }}>
           <div className="auth-org">
             <img src="/jinju-logo.png" alt="참진주 진주시" width="72" height="53" />
             <span className="sep" aria-hidden="true" />
@@ -352,7 +366,7 @@ function Account({ user, menus, onClose }) {
     ['역할', ROLE[user.role] ?? user.role],
     ['담당 범위', scopes.length ? scopes.map((sc, k) => <span key={k} className="badge">{scopeText(sc)}</span>) : <span className="badge">전체 사업 · 전체 부서</span>],
     user.pii_access !== undefined && ['개인정보 출력', user.pii_access ? '허용 · 주민번호 조회·출력 가능' : '없음'],
-    ['계정 상태', <span className={`acct-state ${state[1]}`}>{state[0]}</span>],
+    ["계정 상태", <span key="st" className={`acct-state ${state[1]}`}>{state[0]}</span>],
     ['볼 수 있는 메뉴', `${menus}개`],
   ].filter((r) => r && r[1] !== undefined && r[1] !== null)
   // 화면 가리기·비밀번호 변경·로그아웃은 사이드바·상단에 이미 있어 여기선 정보만 보여 준다
@@ -360,7 +374,7 @@ function Account({ user, menus, onClose }) {
     <Modal title="내 계정" onClose={onClose}>
       <div className="acct-head">
         <RoleAvatar role={user.role} size={24} />
-        <div><b>{displayName(user.name)}</b><small>{ROLE[user.role] ?? user.role}</small></div>
+        <div><b><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role] ?? user.role}</small></div>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
       <dl className="acct">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -374,8 +388,9 @@ function ChangePassword({ forced, onDone, onClose }) {
       title={forced ? '비밀번호를 변경해 주세요' : '비밀번호 변경'}
       intro={forced ? '관리자가 만든 비밀번호는 변경한 뒤에 사용할 수 있습니다.' : '변경하면 다른 기기의 로그인은 종료됩니다.'}
       fields={[
-        { name: 'current_password', label: '현재 비밀번호', type: 'password', required: true },
-        { name: 'new_password', label: '새 비밀번호', type: 'password', required: true, hint: '8자 이상' },
+        { name: 'current_password', label: '현재 비밀번호', type: 'password', required: true, maxLength: 128 },
+        { name: 'new_password', label: '새 비밀번호', type: 'password', required: true, hint: '8자 이상 128자 이하', maxLength: 128,
+          validate: (v, all) => (v.length < 8 ? '8자 이상 입력하세요.' : v === all.current_password ? '현재 비밀번호와 다른 비밀번호를 입력하세요.' : null) },
       ]}
       submitLabel="변경"
       onSubmit={async (v) => { await api.post('/api/auth/password', v); onDone(); return '비밀번호를 변경했습니다.' }}
@@ -386,7 +401,7 @@ function ChangePassword({ forced, onDone, onClose }) {
 
 // 모든 화면이 공유하는 사업·부서·업무월
 function ContextBar() {
-  const { user, scope, setScope } = useApp()
+  const { user, scope, setScope, scopeLock } = useApp()
   const { data: all } = useApi('/api/departments')
   const names = useDeptNames()
   // 부서 담당자·부서장은 계정에 지정된 자기 부서만 고를 수 있다 (다른 부서는 목록에도 내지 않는다)
@@ -410,10 +425,10 @@ function ContextBar() {
     setScope({ ...scope, project_code: first.project_code || scope.project_code, department_code: first.department_code })
   }, [dept, own.length, scope.project_code, scope.department_code]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="ctx" role="group" aria-label="조회 범위">
+    <div className="ctx" role="group" aria-label="조회 범위" title={scopeLock || undefined}>
       <div className="ctx-item">
         <label htmlFor="ctx-p">사업</label>
-        <select id="ctx-p" style={{ maxWidth: 140 }} value={scope.project_code}
+        <select id="ctx-p" style={{ maxWidth: 140 }} value={scope.project_code} disabled={!!scopeLock}
           onChange={(e) => setScope({ ...scope, project_code: e.target.value, department_code: '' })}>
           {!dept && <option value="">전체</option>}
           {/* 저장돼 있던 사업이 목록에 없어도 사라지지 않게 */}
@@ -424,7 +439,7 @@ function ContextBar() {
       <span className="ctx-sep" />
       <div className="ctx-item">
         <label htmlFor="ctx-d">부서</label>
-        <select id="ctx-d" style={{ maxWidth: 160 }} value={scope.department_code} onChange={(e) => setScope({ ...scope, department_code: e.target.value })} disabled={!scope.project_code}>
+        <select id="ctx-d" style={{ maxWidth: 160 }} value={scope.department_code} onChange={(e) => setScope({ ...scope, department_code: e.target.value })} disabled={!scope.project_code || !!scopeLock}>
           {!dept && <option value="">전체</option>}
           {/* 부서 목록을 아직 못 불러왔어도 고정된 자기 부서는 보이게 */}
           {dept && scope.department_code && !deptOpts.some((d) => d.department_code === scope.department_code) && <option value={scope.department_code}>{names?.get(scope.department_code) ?? scope.department_code}</option>}
@@ -434,7 +449,7 @@ function ContextBar() {
       <span className="ctx-sep" />
       <div className="ctx-item">
         <label htmlFor="ctx-m">업무월</label>
-        <input id="ctx-m" type="month" value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || defaultWorkMonth() })} />
+        <input id="ctx-m" type="month" disabled={!!scopeLock} value={scope.work_month} onChange={(e) => setScope({ ...scope, work_month: e.target.value || defaultWorkMonth() })} />
       </div>
     </div>
   )
@@ -462,7 +477,7 @@ function Palette({ items, role, onClose }) {
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setI((i + 1) % Math.max(list.length, 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setI((i - 1 + list.length) % Math.max(list.length, 1)) }
-    else if (e.key === 'Enter') go(list[i])
+    else if (e.key === 'Enter') { if (!composing(e)) go(list[i]) }
     else if (e.key === 'Escape') onClose()
   }
   return (
@@ -491,6 +506,7 @@ function Shell({ user, logout, setUser }) {
   const [bye, setBye] = useState(false)
   const [pal, setPal] = useState(false)
   const [lock, setLock] = usePrivacy()
+  const piiOn = usePiiMask()
   // 직접 접거나 펼친 선택이 우선, 없으면 1280px 미만 화면에서 자동으로 접는다
   const [pref, setPref] = useState(() => localStorage.getItem('sidebar') || '')
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches)
@@ -513,7 +529,7 @@ function Shell({ user, logout, setUser }) {
   useEffect(() => {
     if (!loc.state?.denied || told.current === loc.key) return
     told.current = loc.key
-    toast(`그 화면은 ${ROLE[user.role] ?? '현재'} 계정으로 쓸 수 없어 처음 화면(${LABEL_FOR[user.role]?.[home] ?? SCREENS[home][0]})으로 이동했습니다.`, 'error')
+    toast(`그 화면은 ${ROLE[user.role] ?? '현재'} 계정으로 쓸 수 없어 처음 화면(${LABEL_FOR[user.role]?.[home] ?? SCREENS[home]?.[0] ?? '알림'})으로 이동했습니다.`, 'error')
     nav(loc.pathname + loc.search, { replace: true, state: null })
   }, [loc.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = items.find(([to]) => to === loc.pathname) || (loc.pathname === '/notifications' && ['', '알림', '', null, Bell, '내 알림'])
@@ -571,6 +587,8 @@ function Shell({ user, logout, setUser }) {
   }, [])
   const toggle = () => { const v = collapsed ? 'open' : 'collapsed'; localStorage.setItem('sidebar', v); setPref(v) }
   const mac = /Mac/.test(navigator.platform)
+  // 자리 비움 중에는 업무 화면을 아예 그리지 않는다 (가림 뒤 DOM에도 개인정보가 남지 않게)
+  if (lock) return <Privacy user={user} lock={lock} onBack={() => setLock(null)} />
 
   return (
     <div className={`shell${collapsed ? ' collapsed' : ''}`}>
@@ -596,9 +614,9 @@ function Shell({ user, logout, setUser }) {
           })}
         </nav>
         <div className="sidebar-foot">
-          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={displayName(user.name)} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${displayName(user.name)} · 내 계정 보기`}>
+          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={piiText(displayName(user.name), ROLE[user.role])} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${piiText(displayName(user.name), ROLE[user.role])} · 내 계정 보기`}>
             <RoleAvatar role={user.role} size={16} />
-            <div className="user-text"><b>{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div>
+            <div className="user-text"><b><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role]}</small></div>
             <ChevronRight size={15} className="user-go" aria-hidden="true" />
           </button>
           <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경" aria-label="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
@@ -613,7 +631,8 @@ function Shell({ user, logout, setUser }) {
           <div className="spacer" />
           <ContextBar />
           <button className="kbd-btn" onClick={() => setPal(true)} aria-label={`메뉴 검색 (${mac ? '⌘' : 'Ctrl'} K)`}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
-          <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="화면 가리기 (자리 비움)" title="화면 가리기 · 자리 비움"><EyeOff size={19} /></button>
+          <button className={`icon-btn${piiOn ? ' on' : ''}`} onClick={() => setPiiMask(!piiOn)} aria-pressed={piiOn} aria-label={piiOn ? '개인정보 가림 끄기' : '개인정보 가림 켜기 (이름·연락처·주민번호·계좌 흐리게)'} title={piiOn ? '개인정보 가림 켜짐 · 누르면 끕니다' : '개인정보 가림 · 이름·연락처·주민번호·계좌를 흐리게'}>{piiOn ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+          <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="자리 비움 (화면 전체 잠금)" title="자리 비움 · 화면 전체를 잠급니다"><Lock size={18} /></button>
           <button className="icon-btn" onClick={() => setTour(loc.pathname)} aria-label="이 화면 안내 보기" title="이 화면 안내 보기"><CircleHelp size={19} /></button>
           <NavLink to="/notifications" className="icon-btn" aria-label={`알림${unread?.count ? ` ${unread.count}건` : ''}`}>
             <Bell size={19} />{unread?.count > 0 && <span className="dot" key={unread.count}>{unread.count > 99 ? '99+' : unread.count}</span>}
@@ -637,7 +656,6 @@ function Shell({ user, logout, setUser }) {
       {intro && <Intro user={user} onDone={() => { sessionStorage.setItem('intro', '1'); setIntro(false) }} />}
       {collapsed && tip && <div className="nav-tip" style={{ left: tip.x, top: tip.y }} aria-hidden="true">{tip.text}{tip.sub && <small>{tip.sub}</small>}</div>}
       {pal && <Palette items={items} role={user.role} onClose={() => setPal(false)} />}
-      {lock && <Privacy user={user} lock={lock} onBack={() => setLock(null)} />}
       {acct && <Account user={user} menus={items.length} onClose={() => setAcct(false)} />}
       {bye && (
         <Modal title="로그아웃할까요?" onClose={() => setBye(false)} footer={<>
@@ -681,18 +699,21 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (getToken()) checkMe()
-    const expired = () => { setUser(null); toast('로그인이 만료되었습니다.', 'error') }
+    const expired = () => { clearLock(); setUser(null); toast('로그인이 만료되었습니다.', 'error') }
     window.addEventListener('auth:expired', expired)
     return () => window.removeEventListener('auth:expired', expired)
   }, [toast, checkMe])
 
   const logout = async () => {
+    clearLock()
     await api.post('/api/auth/logout').catch(() => {})
     setToken(null)
     setUser(null)
   }
 
-  const ctx = useMemo(() => ({ user, scope, setScope, toast }), [user, scope, toast]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 편집 창이 열려 있는 동안 상단 범위를 잠근다 (값은 잠근 이유 문구)
+  const [scopeLock, setScopeLock] = useState(null)
+  const ctx = useMemo(() => ({ user, scope, setScope, toast, scopeLock, setScopeLock }), [user, scope, toast, scopeLock]) // eslint-disable-line react-hooks/exhaustive-deps
 
   let body
   if (booting || bootErr) body = <Boot key={bootErr ? 'err' : 'load'} error={bootErr} onRetry={checkMe} onLogin={() => { setToken(null); setBootErr(null) }} />

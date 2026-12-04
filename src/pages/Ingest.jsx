@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, form } from '../api'
 import { Check, CheckCircle2, Eye, Loader2, Upload } from 'lucide-react'
-import { Alert, Card, Dropzone, ErrorBox, PageHead, REASON, RowActions, Stat, Table, dt, num, useApi, useApp, useDeptNames, projName, useModal } from '../ui'
+import { Alert, Card, Dropzone, ErrorBox, PageHead, REASON, RowActions, Stat, Table, dt, num, useApi, useApp, useDeptNames, projName, useModal, checkField } from '../ui'
 import { ISSUE_COLS } from './Submissions'
 
 const SCAN_STEPS = ['시트 구조를 읽는 중', '머리글 행을 찾는 중', '참여자 행과 합계 행을 구분하는 중', '금액·주민번호 형식을 검증하는 중', '전월 자료와 대조하는 중']
@@ -27,12 +27,21 @@ export default function Ingest() {
   const opts = (depts?.list || []).filter((d) => d.project_code === scope.project_code)
   const [modal, open] = useModal()
   const [v, setV] = useState({})
-  const [result, setResult] = useState(null)
+  const [got, setGot] = useState(null) // { key, file, r }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const files = useApi('/api/ingest/files', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month })
 
+  // 범위나 파일을 바꾸면 이전 미리보기는 버린다 (미리본 범위와 다른 범위로 저장되지 않게)
+  const key = [scope.project_code, scope.department_code, scope.work_month, v.department_code].join('|')
+  const result = got && got.key === key && got.file === v.file ? got.r : null
+  const setResult = (r) => setGot(r ? { key, file: v.file, r } : null)
+  const running = useRef(false)
   const send = async (kind) => {
+    if (running.current) return
+    const bad = checkField({ type: 'file', label: '엑셀 파일', required: true, accept: '.xlsx,.xls' }, v.file)
+    if (bad) return setError(new Error(bad))
+    running.current = true
     setBusy(true)
     setError(null)
     try {
@@ -42,7 +51,7 @@ export default function Ingest() {
         toast(r.duplicate ? '이미 저장된 파일입니다.' : '저장했습니다.')
         files.reload()
       }
-    } catch (e) { setError(e) } finally { setBusy(false) }
+    } catch (e) { setError(e) } finally { running.current = false; setBusy(false) }
   }
 
   const cancel = (f) => open({

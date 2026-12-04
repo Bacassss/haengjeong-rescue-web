@@ -1,9 +1,12 @@
 import { api } from '../api'
-import { Card, PageHead, REASON, Table, useApi, useApp, useModal, useUrlState } from '../ui'
-import { ISSUE_COLS } from './Submissions'
+import { Card, PII_FIELD, PageHead, REASON, Table, useApi, useApp, useModal, useUrlState } from '../ui'
+import { ISSUE_COLS, PII_KEYS } from './Submissions'
+import { Pii } from '../pii'
+import { canEdit } from '../roles'
 
 export default function Validation() {
-  const { scope } = useApp()
+  const { scope, user } = useApp()
+  const edit = canEdit(user.role)
   const [modal, open] = useModal()
   const [resolved, setResolved] = useUrlState('resolved', 'false')
   const [type, setType] = useUrlState('type')
@@ -14,16 +17,16 @@ export default function Validation() {
 
   const confirm = (i) => open({
     title: '값을 고치지 않고 확인 처리',
-    intro: `${i.person_name || ''} · ${i.title}`,
+    intro: <><Pii>{i.person_name}</Pii> · {i.title}</>,
     fields: [REASON], submitLabel: '확인 처리',
     onSubmit: async (x) => { await api.post(`/api/validation/issues/${i.id}/confirm`, x); issues.reload() },
   })
 
   const fix = (i) => open({
     title: '항목 수정',
-    intro: `${i.person_name || ''} · ${i.field_label || i.field} (현재 ${i.actual_val ?? '빈 값'}${i.expected_val ? `, 맞는 값 ${i.expected_val}` : ''}). 저장하면 관련 검사와 합계를 다시 실행합니다.`,
+    intro: <><Pii>{i.person_name}</Pii> · {i.field_label || i.field} (현재 <Pii>{i.actual_val ?? '빈 값'}</Pii>{i.expected_val && <>, 맞는 값 <Pii>{i.expected_val}</Pii></>}). 저장하면 관련 검사와 합계를 다시 실행합니다.</>,
     initial: { value: i.expected_val ?? i.actual_val ?? '' },
-    fields: [{ name: 'value', label: '새 값', hint: '비우면 값을 지웁니다.' }, REASON],
+    fields: [{ name: 'value', label: '새 값', hint: '비우면 값을 지웁니다.', maxLength: 200, ...(PII_KEYS.includes(i.field) ? { ...PII_FIELD[i.field === 'account_holder' ? 'name' : i.field], required: false } : {}) }, REASON],
     onSubmit: async (x) => {
       const r = await api.patch(`/api/validation/rows/${i.row_id}`, { [i.field]: x.value === '' ? null : x.value, reason: x.reason })
       issues.reload()
@@ -51,8 +54,8 @@ export default function Validation() {
           columns={[...ISSUE_COLS, { key: 'department_code', label: '부서' }, {
             key: 'a', label: '', render: (r) => !r.is_resolved && (
               <div className="actions">
-                {r.row_id && r.field && <button className="btn sm" onClick={() => fix(r)}>수정</button>}
-                {!r.blocking && <button className="btn sm" onClick={() => confirm(r)}>확인</button>}
+                {edit && r.row_id && r.field && <button className="btn sm" onClick={() => fix(r)}>수정</button>}
+                {edit && !r.blocking && <button className="btn sm" onClick={() => confirm(r)}>확인</button>}
               </div>
             ),
           }]} />

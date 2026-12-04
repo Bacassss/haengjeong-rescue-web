@@ -1,29 +1,38 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Building2, Calculator, CircleAlert, Eye, RefreshCw, FileUp, Inbox, Info, Loader2, Paperclip, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { api, getToken } from './api'
+import { Pii } from './pii'
 
 export const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
 /* ---------- 데이터 ---------- */
 // path가 null이면 요청하지 않는다. params가 바뀌면 다시 불러온다.
+// 결과는 요청한 key와 함께 저장하고, 지금 key와 다르면(범위를 바꾼 직후) 이전 목록을 보여 주지 않는다.
+// 이전 범위의 행을 눌러 엉뚱한 건을 처리하는 일을 막는다. 늦게 온 이전 응답은 버린다. 같은 key의 다시 불러오기는 기존 목록을 둔 채 갱신한다.
 export function useApi(path, params) {
   const key = path ? path + JSON.stringify(params || {}) : null
-  const [state, setState] = useState({ data: null, error: null, loading: !!path })
+  const [state, setState] = useState({ key: null, data: null, error: null, loading: false })
   const [tick, setTick] = useState(0)
   useEffect(() => {
-    if (!path) return setState({ data: null, error: null, loading: false })
+    if (!path) return setState({ key: null, data: null, error: null, loading: false })
     let alive = true
-    setState((s) => ({ ...s, loading: true, error: null }))
+    setState((s) => (s.key === key ? { ...s, loading: true, error: null } : { key, data: null, error: null, loading: true }))
     api.get(path, params).then(
-      (data) => alive && setState({ data, error: null, loading: false }),
-      (error) => alive && setState({ data: null, error, loading: false }),
+      (data) => alive && setState({ key, data, error: null, loading: false }),
+      (error) => alive && setState({ key, data: null, error, loading: false }),
     )
     return () => { alive = false }
   }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) }
+  const fresh = state.key === key
+  return {
+    data: fresh ? state.data : null,
+    error: fresh ? state.error : null,
+    loading: !!path && (!fresh || state.loading),
+    reload: useCallback(() => setTick((t) => t + 1), []),
+  }
 }
 
 /* ---------- 포맷 ---------- */
@@ -97,9 +106,12 @@ export function Badge({ v, tone, children }) {
 }
 
 // role을 주면 계정이므로 역할별 정해진 프로필을, 없으면(참여자) 이름 첫 글자를 보여 준다
+// 이름·주민번호(마스킹값)는 개인정보 가림 대상이다 (첫 글자 아바타 포함)
 export const Person = ({ name, sub, role }) => (
-  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar">{name?.[0] || '?'}</span>}<span>{name}{sub && <div className="rrn">{sub}</div>}</span></span>
+  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar"><Pii>{name?.[0] || '?'}</Pii></span>}<span><Pii>{name}</Pii>{sub && <div className="rrn"><Pii>{sub}</Pii></div>}</span></span>
 )
+// 주민번호(마스킹값 포함) 한 칸
+export const Rrn = ({ v }) => <span className="rrn">{v ? <Pii>{v}</Pii> : '-'}</span>
 
 /* ---------- 모션 ---------- */
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -423,6 +435,7 @@ export const RowActions = ({ children }) => <div className="actions row-actions"
 // wide면 오른쪽에서 열리는 드로어
 export function Modal({ title, sub, onClose, children, footer, wide }) {
   const box = useRef(null)
+  const titleId = useId()
   // 열리면 포커스를 창 안으로(입력칸이 먼저 잡았으면 그대로), 닫히면 연 버튼으로 돌려준다
   useEffect(() => {
     const prev = document.activeElement
@@ -441,9 +454,9 @@ export function Modal({ title, sub, onClose, children, footer, wide }) {
   // 화면 진입 애니메이션(transform)이 걸린 부모 안에서는 position:fixed가 부모 기준이 되므로 body에 그린다
   return createPortal(
     <div className={`overlay${wide ? ' drawer' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box}>
         <div className="modal-head">
-          <div><h2>{title}</h2>{sub && <div className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>{sub}</div>}</div>
+          <div><h2 id={titleId}>{title}</h2>{sub && <div className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>{sub}</div>}</div>
           <button className="icon-btn" onClick={onClose} aria-label="닫기"><X size={18} /></button>
         </div>
         <div className="modal-body">{children}</div>
@@ -471,9 +484,47 @@ export function Dropzone({ value, onChange, accept, required, id }) {
   )
 }
 
-// field: { name, label, type?, required?, options?: [[value,label]], hint?, full?, placeholder? }
-export function Field({ f, value, onChange }) {
-  const common = { id: f.name, name: f.name, required: f.required, disabled: f.disabled, className: 'input', placeholder: f.placeholder }
+// field: { name, label, type?, required?, options?: [[value,label]], hint?, full?, placeholder?,
+//   maxLength?, pattern?(RegExp), patternMsg?, min?, max?, step?, integer?, maxMB?(파일), pii?(개인정보 칸), normalize?(v)=>v, validate?(v, values)=>오류문구 }
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+// 달력에 없는 날(2월 30일 등)을 거른다. 시간대에 따라 날짜가 밀리지 않게 UTC 기준으로 비교한다
+const validDate = (v) => { if (!DATE_RE.test(v)) return false; const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v }
+const extOk = (name, accept) => !accept || accept.split(',').map((x) => x.trim().toLowerCase()).some((x) => name.toLowerCase().endsWith(x))
+// 서버에 보내기 전에 화면에서 먼저 확인한다. 서버 검증이 최종이고, 이건 헛걸음을 줄이는 안내다
+export function checkField(f, v, values = {}) {
+  const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (f.type === 'checkbox' && !v)
+  if (empty) return f.required && f.type !== 'checkbox' ? (typeof v === 'string' && v.length ? '공백만 입력할 수 없습니다.' : `${f.label}을(를) 입력하세요.`) : null
+  if (f.type === 'file') {
+    if (!extOk(v.name, f.accept)) return `${f.accept} 파일만 올릴 수 있습니다.`
+    const mb = f.maxMB ?? 20
+    if (v.size > mb * 1024 * 1024) return `파일이 너무 큽니다 (${mb}MB 이하).`
+    if (v.size === 0) return '빈 파일입니다.'
+    return f.validate?.(v, values) ?? null
+  }
+  const t = typeof v === 'string' ? v.trim() : v
+  if (f.type === 'number') {
+    const n = Number(t)
+    if (!Number.isFinite(n)) return '숫자만 입력하세요.'
+    if ((f.integer || f.step === 1) && !Number.isInteger(n)) return '소수점 없이 입력하세요.'
+    if (f.min !== undefined && n < f.min) return `${f.min} 이상이어야 합니다.`
+    if (f.max !== undefined && n > f.max) return `${f.max} 이하여야 합니다.`
+  }
+  if (f.type === 'date' && !validDate(t)) return '날짜 형식이 올바르지 않습니다.'
+  if (f.type === 'month' && !MONTH_RE.test(t)) return '업무월 형식이 올바르지 않습니다 (YYYY-MM).'
+  if (f.maxLength && String(t).length > f.maxLength) return `${f.maxLength}자 이하로 입력하세요. (지금 ${String(t).length}자)`
+  if (f.pattern && !f.pattern.test(String(t))) return f.patternMsg || '형식이 올바르지 않습니다.'
+  return f.validate?.(t, values) ?? null
+}
+
+export function Field({ f, value, onChange, error }) {
+  const errId = useId()
+  const common = {
+    id: f.name, name: f.name, required: f.required, disabled: f.disabled, placeholder: f.placeholder,
+    className: `input${f.pii ? ' pii' : ''}${error ? ' invalid' : ''}`,
+    'aria-invalid': error ? true : undefined, 'aria-describedby': error ? errId : undefined,
+  }
+  const set = (v) => onChange(f.normalize ? f.normalize(v) : v)
   let input
   if (f.type === 'select') {
     input = (
@@ -484,68 +535,92 @@ export function Field({ f, value, onChange }) {
       </select>
     )
   } else if (f.type === 'textarea') {
-    input = <textarea {...common} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+    input = <textarea {...common} maxLength={f.maxLength} value={value ?? ''} onChange={(e) => set(e.target.value)} />
   } else if (f.type === 'file') {
     return (
       <div className={`field${f.full !== false ? ' full' : ''}`}>
         <span>{f.label}{f.required && <em>*</em>}</span>
         <Dropzone id={f.name} value={value} onChange={onChange} accept={f.accept} required={f.required} />
-        {f.hint && <small>{f.hint}</small>}
+        {error ? <small id={errId} className="field-err" role="alert">{error}</small> : <small>{f.hint || `${f.accept ? `${f.accept.replaceAll(',', ' · ')} · ` : ''}${f.maxMB ?? 20}MB 이하`}</small>}
       </div>
     )
   } else if (f.type === 'checkbox') {
     return <label className={`check${f.full ? ' full' : ''}`}><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />{f.label}</label>
   } else {
-    input = <input {...common} type={f.type || 'text'} step={f.step} value={value ?? ''} onChange={(e) => onChange(e.target.value)} autoComplete={f.type === 'password' ? 'new-password' : undefined} />
+    input = <input {...common} type={f.type || 'text'} step={f.step ?? (f.type === 'number' ? 'any' : undefined)} min={f.min} max={f.max} maxLength={f.maxLength}
+      inputMode={f.inputMode} value={value ?? ''} onChange={(e) => set(e.target.value)} autoComplete={f.type === 'password' ? 'new-password' : 'off'} />
   }
   return (
     <label className={`field${f.full ? ' full' : ''}`}>
       <span>{f.label}{f.required && <em>*</em>}</span>
       {input}
-      {f.hint && <small>{f.hint}</small>}
+      {error ? <small id={errId} className="field-err" role="alert">{error}</small> : f.hint && <small>{f.hint}</small>}
     </label>
   )
 }
 
+// 서버 422의 위치(loc)를 칸 이름으로 바꾼다: ['body','reason'] → { reason: '...' }
+export const fieldErrors = (err) => Object.fromEntries((Array.isArray(err?.detail) ? err.detail : []).filter((d) => Array.isArray(d.loc)).map((d) => [d.loc.filter((x) => x !== 'body').join('.'), d.msg]))
+// 한글 입력기로 글자를 조합하는 중에 누른 Enter는 제출로 보지 않는다
+export const composing = (e) => e.key === 'Enter' && (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229)
+
 // onSubmit(values) 가 성공하면 닫고, 반환 문자열을 토스트로 띄운다(false면 띄우지 않음 — 화면이 직접 알릴 때). fields가 비면 확인 대화상자.
+// 칸마다 화면 검증 → 통과하면 글자 칸은 앞뒤 공백을 지워 보낸다. 진행 중에는 다시 누를 수 없다. 서버 422는 해당 칸 아래에 표시한다
 export function FormModal({ title, fields = [], initial = {}, onSubmit, onClose, submitLabel = '저장', intro, cols, danger }) {
   const { toast } = useApp()
   const formRef = useRef(null)
+  const running = useRef(false)
   // 창이 열릴 때 한 번만 첫 입력칸에 커서를 둔다. (예전에는 입력할 때마다 다시 그려지며 커서가 첫 칸으로 튀었다)
   useEffect(() => { formRef.current?.querySelector('.form input:not([type=file]):not([disabled]), .form select, .form textarea')?.focus() }, [])
   const [values, setValues] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [errs, setErrs] = useState({})
+  const list = fields.filter(Boolean)
+  const focusFirst = (bad) => requestAnimationFrame(() => formRef.current?.querySelector(`[name="${CSS.escape(list.find((f) => bad[f.name])?.name || '')}"]`)?.focus())
   const submit = async (e) => {
     e.preventDefault()
+    if (running.current) return
+    const bad = Object.fromEntries(list.map((f) => [f.name, checkField(f, values[f.name], values)]).filter(([, m]) => m))
+    setErrs(bad)
+    if (Object.keys(bad).length) { setError(null); focusFirst(bad); return }
+    const clean = Object.fromEntries(Object.entries(values).map(([k, v]) => {
+      const f = list.find((x) => x.name === k)
+      return [k, typeof v === 'string' && f && f.type !== 'password' ? v.trim() : v]
+    }))
+    running.current = true
     setBusy(true)
     setError(null)
     try {
-      const msg = await onSubmit(values)
-      if (msg !== false) toast(typeof msg === 'string' ? msg : '처리했습니다.')
+      const msg = await onSubmit(clean)
+      if (msg !== false) toast(typeof msg === 'string' || isValidElement(msg) ? msg : '처리했습니다.')
       onClose()
     } catch (err) {
+      const fe = fieldErrors(err)
+      const known = Object.fromEntries(Object.entries(fe).filter(([k]) => list.some((f) => f.name === k)))
+      setErrs(known)
+      if (Object.keys(known).length) focusFirst(known)
       setError(err)
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
-  const list = fields.filter(Boolean)
   return (
     <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit} ref={formRef}>
+      <form onSubmit={submit} ref={formRef} noValidate onKeyDown={(e) => { if (composing(e)) e.preventDefault() }}>
         {intro && <Alert type={danger ? 'warn' : 'info'}>{intro}</Alert>}
         <ErrorBox error={error} />
         {list.length > 0 && (
           <div className={`form${cols ? ' cols' : ''}`}>
             {list.map((f) => (
-              <Field key={f.name} f={f} value={values[f.name]} onChange={(v) => setValues((s) => ({ ...s, [f.name]: v }))} />
+              <Field key={f.name} f={f} value={values[f.name]} error={errs[f.name]} onChange={(v) => { setValues((s) => ({ ...s, [f.name]: v })); if (errs[f.name]) setErrs((x) => ({ ...x, [f.name]: null })) }} />
             ))}
           </div>
         )}
         <div className="modal-foot" style={{ margin: '20px -24px -20px' }}>
           <button type="button" className="btn" onClick={onClose}>취소</button>
-          <button className={`btn ${danger ? 'danger-solid' : 'primary'}`} disabled={busy}>
+          <button className={`btn ${danger ? 'danger-solid' : 'primary'}`} disabled={busy} aria-busy={busy || undefined}>
             {busy && <Loader2 size={15} className="spin" />}{busy ? '처리 중…' : submitLabel}
           </button>
         </div>
@@ -561,6 +636,14 @@ export function useModal() {
   return [el, setM]
 }
 
-export const REASON = { name: 'reason', label: '사유', required: true, type: 'textarea', full: true, hint: '감사 로그에 남습니다.' }
+export const REASON = { name: 'reason', label: '사유', required: true, type: 'textarea', full: true, maxLength: 1000, hint: '감사 로그에 남습니다.' }
+// 개인정보 칸 공통 규칙 (서버 스키마와 같은 형식). 붙여넣은 공백은 지운다
+const noSpace = (v) => v.replace(/\s+/g, '')
+export const PII_FIELD = {
+  name: { maxLength: 50, pii: true },
+  resident_num: { pii: true, normalize: noSpace, pattern: /^\d{6}-?\d{7}$/, patternMsg: '주민등록번호는 숫자 13자리(000000-0000000)로 입력하세요.', placeholder: '000000-0000000', inputMode: 'numeric' },
+  phone: { pii: true, normalize: noSpace, pattern: /^[0-9-]{1,20}$/, patternMsg: '숫자와 -만 20자 이내로 입력하세요.', inputMode: 'tel' },
+  bank_account: { pii: true, normalize: noSpace, pattern: /^[0-9-]{1,50}$/, patternMsg: '계좌번호는 숫자와 -만 입력하세요.', inputMode: 'numeric' },
+}
 export const monthField = (name = 'work_month', label = '업무월') => ({ name, label, type: 'month', required: true })
 export const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined))
