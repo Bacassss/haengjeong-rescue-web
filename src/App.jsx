@@ -200,19 +200,12 @@ function usePrivacy() {
   return [lock, setLock]
 }
 
-// 경과 시간: 1분 미만은 '방금', 그 뒤로는 'N분 전', 한 시간이 넘으면 'N시간 전'
-const ago = (ms) => {
-  const m = Math.floor(ms / 60000)
-  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`
-}
-
-// 뒤의 업무 화면은 그대로 둔 채(입력 중이던 내용 유지) 강하게 흐리고, 조작·포커스·스크린리더를 막는다
+// 뒤의 업무 화면은 그대로 둔 채(입력 중이던 내용 유지) 덮개로 흐리고, 조작·포커스·스크린리더를 막는다
 function Privacy({ user, lock, onBack }) {
   const [now, setNow] = useState(() => new Date())
   const box = useRef(null)
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
   useEffect(() => {
-    const root = document.documentElement
     const prev = document.activeElement
     const back = () => box.current?.querySelector('.privacy-back')
     // 뒤 화면(열린 창·토스트 포함, 나중에 붙는 것까지)은 inert + aria-hidden
@@ -221,7 +214,6 @@ function Privacy({ user, lock, onBack }) {
     ;[...document.body.children].forEach(hide)
     const mo = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach(hide)))
     mo.observe(document.body, { childList: true })
-    root.setAttribute('data-away', '')
     // 키보드는 자리 비움 카드 안에서만: Tab은 '업무로 돌아가기'에 머물고, 뒤 화면의 단축키(Esc로 창 닫기, Ctrl K 등)는 받지 않는다
     const key = (e) => {
       if (e.key === 'Tab') { e.preventDefault(); back()?.focus() }
@@ -235,20 +227,20 @@ function Privacy({ user, lock, onBack }) {
       mo.disconnect()
       window.removeEventListener('keydown', key, true)
       document.removeEventListener('focusin', keep, true)
-      root.removeAttribute('data-away')
       ;[...document.body.children].forEach(show)
       prev?.focus?.({ preventScroll: true })
     }
   }, [])
+  const mins = Math.floor((now - lock.at) / 60000)
   return createPortal(
     <div className="privacy" ref={box} role="dialog" aria-modal="true" aria-labelledby="privacy-title" aria-describedby="privacy-hint">
       <div className="privacy-col">
         <time className="privacy-clock" dateTime={now.toISOString()}>{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
         <p className="privacy-date">{now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
-        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
-        <span className="privacy-pill"><EyeOff size={14} aria-hidden="true" />자리 비움 · {ago(now - lock.at)}</span>
+        <div className="privacy-user"><span className="avatar" aria-hidden="true">{displayName(user.name)?.[0] || '?'}</span><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
+        <span className="privacy-pill"><EyeOff size={14} aria-hidden="true" />{lock.idle ? `${IDLE_MIN}분 동안 작업이 없어 화면을 가렸습니다` : '자리 비움'} · {mins < 1 ? '방금' : `${mins}분 전부터`}</span>
         <button type="button" className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
-        <p className="privacy-hint" id="privacy-hint">{lock.idle && `${IDLE_MIN}분 동안 작업이 없어 `}개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
+        <p className="privacy-hint" id="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
     </div>,
