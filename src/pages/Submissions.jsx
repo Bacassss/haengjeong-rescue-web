@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, Lock, PencilLine, Plus, Trash2, Upload } from 'lucide-react'
 import { api, form } from '../api'
 import { Link } from 'react-router-dom'
-import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Rrn, Stat, Table, Tabs, composing, dt, fieldErrors, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
+import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Rrn, Stat, Table, Tabs, composing, dt, fieldErrors, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won, useUrlState } from '../ui'
 import { ADMIN, HEAD, STAFF, canApprove, canSubmit } from '../roles'
 
 // 검증 오류의 항목 이름은 엑셀 머리글 그대로 온다. 화면의 다른 곳과 같은 말로 보여 준다.
@@ -12,7 +12,8 @@ export default function Submissions() {
   const { scope, toast, user } = useApp()
   const depts = useDeptNames()
   const [modal, open] = useModal()
-  const [sel, setSel] = useState(null)
+  const [sel, setOpen] = useUrlState('open') // 주소의 ?open=제출ID: 현황판에서 상세로 바로 들어온다
+  const setSel = (id) => setOpen(id || '')
   const [entry, setEntry] = useState(null) // 웹 입력 창: { source }
   const list = useApi('/api/submissions', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month })
   const edit = canSubmit(user.role)
