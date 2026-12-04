@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { api } from '../api'
 import PayrollBreakdown from './PayrollBreakdown'
 import { Alert, Badge, Card, ErrorBox, Modal, Person, PageHead, REASON, Stat, Table, Tabs, clean, num, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState, label, RECALC_REASON } from '../ui'
-import { Pii } from '../pii'
 import { canEdit } from '../roles'
 
 const AMOUNT_COLS = [
@@ -100,8 +99,8 @@ function Summary() {
         : (
           <Alert type={bulk.failed.length || bulk.skipped.length ? 'warn' : 'success'}>
             {`${num(ok)}명을 다시 계산했습니다.`}
-            {bulk.skipped.length > 0 && <>{'\n'}건너뜀 {num(bulk.skipped.length)}명: <Pii>{list(bulk.skipped)}</Pii></>}
-            {bulk.failed.length > 0 && <>{'\n'}실패 {num(bulk.failed.length)}명: <Pii>{list(bulk.failed)}</Pii></>}
+            {bulk.skipped.length > 0 && <>{'\n'}건너뜀 {num(bulk.skipped.length)}명: {list(bulk.skipped)}</>}
+            {bulk.failed.length > 0 && <>{'\n'}실패 {num(bulk.failed.length)}명: {list(bulk.failed)}</>}
             {bulk.done < bulk.total && `\n로그인이 만료되어 ${num(bulk.total - bulk.done)}명은 시도하지 못했습니다.`}
             {' '}<button type="button" className="btn sm ghost" onClick={() => setBulk(null)}>닫기</button>
           </Alert>
@@ -182,7 +181,7 @@ function PayrollDetail({ p, onClose, onChanged }) {
         }
       : { department_code: p.department_code, weekly_holiday_hours: 0, unused_annual_leave_hours: 0, worker_deductions: 0, employer_contributions: 0, insurance_mode: 'manual', annual_leave_opening_hours: 0, annual_leave_earned_months: '0' }
     open({
-      title: <><Pii>{p.name}</Pii> {scope.work_month} 계산</>,
+      title: <>{p.name} {scope.work_month} 계산</>,
       intro: [
         '근태는 전자출석에서 가져옵니다. 부서별 조정값만 입력합니다.',
         one ? '지난 계산에 입력한 값으로 채워 두었습니다. 바뀐 값만 고치세요.' : null,
@@ -234,14 +233,14 @@ function PayrollDetail({ p, onClose, onChanged }) {
 
   // 원천 자료만 바뀐 경우: 지난 입력값 그대로 서버에 다시 계산을 요청한다
   const recalcSame = () => open({
-    title: <><Pii>{p.name}</Pii> {scope.work_month} 다시 계산</>,
+    title: <>{p.name} {scope.work_month} 다시 계산</>,
     intro: '근태·계약·규칙 같은 원천 자료는 새로 읽고, 주휴 시간·공제액 같은 조정값은 지난 계산에 입력한 값을 그대로 씁니다.',
     submitLabel: '지난 입력값으로 다시 계산',
     onSubmit: async () => { await api.post(`/api/payroll/${p.participation_id}/calculate`, prevInput); done(); return '다시 계산했습니다.' },
   })
 
   return (
-    <Modal wide title={<><Pii>{p.name}</Pii> · {scope.work_month} 급여</>} onClose={onClose}
+    <Modal wide title={<>{p.name} · {scope.work_month} 급여</>} onClose={onClose}
       footer={<>
         {can && d && prevInput && <button className="btn" onClick={recalcSame}>지난 입력값으로 다시 계산</button>}
         {can && <button className="btn primary" disabled={d?.payment_locked} onClick={calc}>{d ? '값을 고쳐 다시 계산' : '계산'}</button>}

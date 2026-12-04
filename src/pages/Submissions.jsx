@@ -3,7 +3,6 @@ import { Loader2, Lock, PencilLine, Plus, Trash2, Upload } from 'lucide-react'
 import { api, form } from '../api'
 import { Link } from 'react-router-dom'
 import { Alert, Badge, Card, ErrorBox, LABEL, Modal, PageHead, REASON, Rrn, Stat, Table, Tabs, composing, dt, fieldErrors, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won } from '../ui'
-import { Pii } from '../pii'
 import { ADMIN, HEAD, STAFF, canApprove, canSubmit } from '../roles'
 
 // 검증 오류의 항목 이름은 엑셀 머리글 그대로 온다. 화면의 다른 곳과 같은 말로 보여 준다.
@@ -208,7 +207,7 @@ function WebEntry({ source, target, onClose, onSaved }) {
                     const er = errs[`${i}.${k}`]
                     return (
                       <td key={k}>
-                        <input className={`input sm${PII_KEYS.includes(k) ? ' pii' : ''}${er ? ' invalid' : ''}`} style={{ width: `${w}em` }} value={r[k]} data-cell={`${i}.${k}`}
+                        <input className={`input sm${er ? ' invalid' : ''}`} style={{ width: `${w}em` }} value={r[k]} data-cell={`${i}.${k}`}
                           onChange={(e) => set(i, k, e.target.value)} aria-label={`${i + 1}행 ${l}`} aria-invalid={er ? true : undefined} title={er || undefined} autoComplete="off"
                           maxLength={k === 'month_note' ? 200 : 60} onKeyDown={(e) => { if (composing(e)) e.preventDefault() }} />
                       </td>
@@ -236,7 +235,7 @@ function WebEntry({ source, target, onClose, onSaved }) {
 }
 
 const ROW_COLS = [
-  { key: 'name', label: '성명', render: (r) => <Pii>{r.name}</Pii> },
+  { key: 'name', label: '성명', render: (r) => r.name },
   { key: 'resident_num_masked', label: '주민번호', render: (r) => <Rrn v={r.resident_num_masked} /> },
   { key: 'full_days', label: '만근일', num: true, render: (r) => `${num(r.full_days)}일` },
   { key: 'claim_total', label: '청구액', num: true, render: (r) => won(r.claim_total) },
@@ -247,11 +246,11 @@ const ROW_COLS = [
 
 export const ISSUE_COLS = [
   { key: 'title', label: '오류', render: (r) => <><Badge v={r.blocking ? 'rejected' : 'needs_review'}>{r.blocking ? '반드시 수정' : '확인 후 진행'}</Badge> {r.title}</> },
-  { key: 'person_name', label: '대상자', render: (r) => (r.person_name ? <Pii>{r.person_name}</Pii> : '-') },
+  { key: 'person_name', label: '대상자', render: (r) => (r.person_name || '-') },
   { key: 'field_label', label: '항목', render: (r) => FIELD_NAME[r.field_label] ?? r.field_label ?? '-' },
   // 입력값·맞는 값에는 주민번호·계좌가 올 수 있어 가림 대상
-  { key: 'actual_val', label: '입력값', render: (r) => (r.actual_val == null ? '-' : <Pii>{r.actual_val}</Pii>) },
-  { key: 'expected_val', label: '맞는 값', render: (r) => (r.expected_val == null ? '-' : <Pii>{r.expected_val}</Pii>) },
+  { key: 'actual_val', label: '입력값', render: (r) => (r.actual_val == null ? '-' : r.actual_val) },
+  { key: 'expected_val', label: '맞는 값', render: (r) => (r.expected_val == null ? '-' : r.expected_val) },
   { key: 'src', label: '엑셀 위치', render: (r) => (r.source.row_index ? `${r.source.sheet_name || ''} ${r.source.row_index}행` : '-') },
   { key: 'res', label: '상태', render: (r) => (r.is_resolved ? <Badge v="completed">해결</Badge> : <Badge v="needs_review">미해결</Badge>) },
 ]
@@ -361,7 +360,7 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
                   </div>
                 </div>
                 <Table {...docs} rows={docs.data} columns={[
-                  { key: 'name', label: '성명', render: (r) => <Pii>{r.name}</Pii> },
+                  { key: 'name', label: '성명', render: (r) => r.name },
                   { key: 'doc_type', label: '문서', render: (r) => (r.doc_type === 'payment_claim' ? '청구서' : '근무확인서') },
                   { key: 'status', label: '상태', render: (r) => <Badge v={r.status} /> },
                   { key: 'doc_version', label: '문서 차수' },

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Pencil, UserPlus } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Person, Card, ErrorBox, Modal, PII_FIELD, PageHead, REASON, Rrn, Table, clean, date, num, useApi, useApp, useDeptNames, deptField, projectField, useModal, won, useUrlState } from '../ui'
-import { Pii } from '../pii'
 import { canEdit, canRevealPii } from '../roles'
 
 const afterStart = (key) => (v, all) => (all[key] && v < all[key] ? '시작일보다 빠를 수 없습니다.' : null)
@@ -39,7 +38,7 @@ export default function Participants() {
   })
 
   const transfer = (r) => open({
-    title: <><Pii>{r.name}</Pii> 부서 이동</>,
+    title: <>{r.name} 부서 이동</>,
     intro: '적용일부터 새 부서로 배치되고, 이전 배치는 전날로 끝납니다.',
     fields: [
       deptField(depts, r.project_code, { label: '새 부서', required: true }),
@@ -50,7 +49,7 @@ export default function Participants() {
   })
 
   const exit = (r) => open({
-    title: <><Pii>{r.name}</Pii> 퇴사 처리</>,
+    title: <>{r.name} 퇴사 처리</>,
     danger: true,
     fields: [{ name: 'end_date', label: '마지막 근무일', type: 'date', required: true, validate: (v) => (r.start_date && v < r.start_date ? '참여 시작일보다 빠를 수 없습니다.' : null) }, { ...REASON, maxLength: 200, hint: '최대 200자' }],
     submitLabel: '퇴사 처리',
@@ -134,7 +133,7 @@ function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
   })
 
   return (
-    <Modal title={d ? <><Pii>{d.name}</Pii> 개인 이력</> : '개인 이력'} onClose={onClose} wide
+    <Modal title={d ? <>{d.name} 개인 이력</> : '개인 이력'} onClose={onClose} wide
       footer={d && can && <>
         {row && row.status !== 'exited' && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={onExit} title="목록에서 고른 참여(사업·부서)를 퇴사 처리합니다">퇴사 처리</button>}
         {canRevealPii(user) && <button className="btn" onClick={reveal}>주민번호 조회</button>}
@@ -146,8 +145,8 @@ function PersonDrawer({ id, row, onClose, onChanged, onExit }) {
           <dl className="dl" style={{ marginBottom: 20 }}>
             <dt>주민번호</dt><dd><Rrn v={rrn || d.resident_num_masked} /></dd>
             <dt>계좌 등록</dt><dd>{d.has_bank_account ? '등록됨' : <Badge v="x">미등록</Badge>}</dd>
-            <dt>휴대전화</dt><dd>{d.mobile ? <Pii>{d.mobile}</Pii> : '-'}</dd>
-            <dt>전화</dt><dd>{d.phone ? <Pii>{d.phone}</Pii> : '-'}</dd>
+            <dt>휴대전화</dt><dd>{d.mobile || '-'}</dd>
+            <dt>전화</dt><dd>{d.phone || '-'}</dd>
             <dt>최초 채용일</dt><dd>{date(d.first_hire_date)}</dd>
           </dl>
           <div className="card">

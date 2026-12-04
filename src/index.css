@@ -662,9 +662,11 @@ th { box-shadow: 0 1px 0 var(--border); }
 @media (min-width: 2300px) { :root { --content-max: 1880px; } .content, .main > .foot { padding-left: 48px; padding-right: 48px; } }
 
 /* 자리 비움 화면 */
-.privacy { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; color: #fff; background: rgba(9, 20, 40, .74); backdrop-filter: blur(28px) saturate(.7); -webkit-backdrop-filter: blur(28px) saturate(.7); }
+/* 자리 비움: 뒤 업무 화면은 그대로 두고(입력 유지) 두 겹으로 흐린다 — 화면 자체 blur + 덮개 backdrop blur. 글자는 읽을 수 없고 윤곽만 비친다 */
+.privacy { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; overflow-y: auto; padding: 16px; color: #fff; color-scheme: dark; background: rgba(24, 33, 52, .66); backdrop-filter: blur(32px) saturate(.6); -webkit-backdrop-filter: blur(32px) saturate(.6); }
+html[data-away] body > :not(.privacy) { filter: blur(16px) saturate(.7); user-select: none; -webkit-user-select: none; }
 /* 가림막은 즉시 덮고, 가운데 글만 부드럽게 나타낸다 (애니메이션이 멈춰도 뒤 내용이 비치지 않게) */
-.privacy-col { animation: fadeUp .35s var(--ease) both; display: grid; justify-items: center; gap: 10px; padding: 24px; text-align: center; }
+.privacy-col { animation: fadeUp .35s var(--ease) both; display: grid; justify-items: center; gap: 10px; box-sizing: border-box; width: min(760px, 100%); padding: clamp(32px, 6vw, 64px) clamp(18px, 5vw, 72px); text-align: center; border-radius: 28px; background: rgba(9, 19, 40, .84); border: 1px solid rgba(255, 255, 255, .06); box-shadow: 0 30px 80px rgba(3, 8, 20, .45); }
 .privacy-clock { font-size: clamp(64px, 8vw, 104px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .privacy-date { color: #a9b8d6; font-size: 16px; margin: 0 0 28px; }
 .privacy-user { display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -674,7 +676,9 @@ th { box-shadow: 0 1px 0 var(--border); }
 .privacy-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #d5def0; font-size: 13px; }
 .privacy-back { margin-top: 22px; height: 46px; min-width: 220px; }
 .privacy-back:focus-visible { outline: 2px solid #9cc0ff; outline-offset: 3px; }
-.privacy-hint { color: #7f8ea8; font-size: 12.5px; margin: 4px 0 0; }
+.privacy-hint { color: #8b9ab4; font-size: 13px; line-height: 1.6; margin: 6px 0 0; max-width: 46ch; word-break: keep-all; }
+.privacy-back { width: min(300px, 100%); min-width: 0; }
+.privacy-clock { font-size: clamp(64px, 10vw, 112px); }
 
 /* 접힌 메뉴의 이름표 */
 .nav-tip { position: fixed; z-index: 60; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 8px; background: #26395f; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px rgba(4, 12, 28, .32), 0 0 0 1px rgba(255, 255, 255, .16); animation: tipIn .14s var(--ease) both; }
@@ -873,11 +877,6 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .table-wrap.entry th { white-space: nowrap; }
 .table-wrap.entry td { padding: 4px 6px; }
 
-/* 개인정보 가림 (상단 바 토글, src/pii.jsx). 흐리게 + 고르기·복사 막기. 입력칸은 흐리게만 하고 입력은 그대로 받는다 */
-html[data-pii] .pii { filter: blur(6px); user-select: none; -webkit-user-select: none; pointer-events: none; }
-html[data-pii] input.pii, html[data-pii] textarea.pii { filter: blur(5px); pointer-events: auto; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.icon-btn.on { background: var(--primary-weak, #e8f0fe); color: var(--primary); }
 .field-err { color: var(--danger); font-size: 12.5px; }
 .input.invalid { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(220, 53, 69, .12); }
 

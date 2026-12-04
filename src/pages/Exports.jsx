@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Badge, Card, PageHead, Table, Tabs, useApi, useApp, useDeptNames, deptField, projName, useModal, won, useUrlState } from '../ui'
-import { Pii, piiText } from '../pii'
 import { formatName } from '../names'
 
 const FILE_PATH = {
@@ -94,7 +93,7 @@ function Ex02() {
       title: `${title} 신고 완료 표시`, danger: true,
       intro: <>
         {`아래 ${chosen.length}명을 공단 ${title} 신고 완료로 표시합니다.`}{'\n'}
-        <Pii>{names.slice(0, 20).join(', ')}</Pii>{names.length > 20 ? ` 외 ${names.length - 20}명` : ''}{'\n'}
+        {names.slice(0, 20).join(', ')}{names.length > 20 ? ` 외 ${names.length - 20}명` : ''}{'\n'}
         완료로 표시하면 이후 신고 파일에서 빠지고, 이 화면에서 취소할 수 없습니다. 공단 신고를 실제로 마친 사람만 표시하세요.
       </>,
       submitLabel: `${chosen.length}명 신고 완료 표시`,
@@ -113,9 +112,9 @@ function Ex02() {
       label: <input type="checkbox" aria-label="미신고자 모두 선택" disabled={!rows.some((r) => !r.reported)}
         checked={rows.some((r) => !r.reported) && rows.filter((r) => !r.reported).every((r) => picked[kind].has(r.participation_id))}
         onChange={(e) => pickAll(kind, rows, e.target.checked)} />,
-      render: (r) => (r.reported ? null : <input type="checkbox" aria-label={`${piiText(r.name, '대상자')} 선택`} checked={picked[kind].has(r.participation_id)} onChange={(e) => toggle(kind, r.participation_id, e.target.checked)} />),
+      render: (r) => (r.reported ? null : <input type="checkbox" aria-label={`${r.name} 선택`} checked={picked[kind].has(r.participation_id)} onChange={(e) => toggle(kind, r.participation_id, e.target.checked)} />),
     },
-    { key: 'name', label: '성명', render: (r) => <><b><Pii>{r.name}</Pii></b> <span className="rrn"><Pii>{r.resident_num_masked}</Pii></span></> },
+    { key: 'name', label: '성명', render: (r) => <><b>{r.name}</b> <span className="rrn">{r.resident_num_masked}</span></> },
     { key: 'department_code', label: '부서' },
     { key: 'report_date', label: '신고 기준일' },
     { key: 'monthly_pay', label: '월 보수', num: true, render: (r) => won(r.monthly_pay) },
@@ -145,7 +144,7 @@ function Bulk() {
   const t = useApi(scope.project_code ? `/api/bulk-registration/${code}/targets` : null, { project_code: scope.project_code, work_month: scope.work_month, department_code: scope.department_code })
   if (!scope.project_code) return <div className="alert info">상단에서 사업을 선택하세요.</div>
   const cols = [
-    { key: 'name', label: '성명', render: (r) => <><b><Pii>{r.name}</Pii></b> {r.reparticipation && <Badge v="x">재참여</Badge>}</> },
+    { key: 'name', label: '성명', render: (r) => <><b>{r.name}</b> {r.reparticipation && <Badge v="x">재참여</Badge>}</> },
     { key: 'department_code', label: '부서' },
     { key: 'p', label: '기간', render: (r) => `${r.start_date} ~ ${r.end_date || ''}` },
     { key: 'missing', label: '빠진 필수 항목', render: (r) => (r.missing_fields.length ? <Badge v="rejected">{r.missing_fields.join(', ')}</Badge> : '-') },

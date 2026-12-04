@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { AlertOctagon, AlertTriangle, ArrowRight, CheckCircle2, CircleCheck, Check, FileSearch, Info, Sparkles, Inbox, Landmark, ListTodo, UserCheck, Users } from 'lucide-react'
 import { Badge, Bar, Card, Dept, Live, projName, useDeptNames, useInterval, ErrorBox, PageHead, REASON, RowActions, Seg, Stat, Table, WORK_KIND, date, dt, num, today, useApi, useApp, useModal, won, useUrlState, toNum } from '../ui'
-import { Pii } from '../pii'
 import { displayName } from '../names'
 
 // 업무월이 이번 달이면 오늘, 지난 달이면 그 달 말일 기준
@@ -51,7 +50,7 @@ function AgentLog({ snap }) {
           <li key={x.id} className={k < 3 ? 'fresh' : ''} style={{ '--agent': AGENTS[x.a].color, animationDelay: `${(k % 3) * 0.12}s` }}>
             <i /><span><b>{AGENTS[x.a].name.replace(' 에이전트', '')}</b>{x.text}
               {x.chg && (x.ack
-                ? <span className="stamp"><Check size={11} />확인 · <Pii>{x.ack}</Pii></span>
+                ? <span className="stamp"><Check size={11} />확인 · {x.ack}</span>
                 : <span className="log-act"><span className="chg">변동 · 확인 필요</span><Link to={LOG_TO[x.a]}>보기</Link><button type="button" onClick={() => ack(x.id)}>확인</button></span>)}
             </span><time>{x.time}</time>
           </li>

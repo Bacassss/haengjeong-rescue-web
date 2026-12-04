@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { api } from '../api'
 import { Bell } from 'lucide-react'
 import { Card, Empty, PageHead, dt, useApi, useDeptNames, useAgencyNames, WORK_KIND, useApp, errText } from '../ui'
-import { Pii } from '../pii'
 import { readableMessage } from '../names'
 
 export default function Notifications() {
@@ -28,7 +27,7 @@ export default function Notifications() {
           <div className="list">
             {list.data.items.map((n) => (
               <div key={n.id} style={{ opacity: n.read_at ? 0.6 : 1 }}>
-                <span>{!n.read_at && <b style={{ color: 'var(--primary)' }}>● </b>}<Pii>{readableMessage(n.message, { depts, agencies, kinds: WORK_KIND })}</Pii></span>
+                <span>{!n.read_at && <b style={{ color: 'var(--primary)' }}>● </b>}{readableMessage(n.message, { depts, agencies, kinds: WORK_KIND })}</span>
                 <span className="actions">
                   <span className="muted" style={{ fontSize: 13 }}>{dt(n.created_at)}</span>
                   {!n.read_at && <button className="btn sm" disabled={!!busy} onClick={() => read(n)}>{busy === n.id ? '처리 중…' : '읽음'}</button>}

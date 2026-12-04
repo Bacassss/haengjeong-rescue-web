@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Building2, Calculator, CircleAlert, Eye, RefreshCw, FileUp, Inbox, Info, Loader2, Paperclip, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { api, getToken } from './api'
-import { Pii } from './pii'
 
 export const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
@@ -118,10 +117,10 @@ export function Badge({ v, tone, children }) {
 // role을 주면 계정이므로 역할별 정해진 프로필을, 없으면(참여자) 이름 첫 글자를 보여 준다
 // 이름·주민번호(마스킹값)는 개인정보 가림 대상이다 (첫 글자 아바타 포함)
 export const Person = ({ name, sub, role }) => (
-  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar"><Pii>{name?.[0] || '?'}</Pii></span>}<span><Pii>{name}</Pii>{sub && <div className="rrn"><Pii>{sub}</Pii></div>}</span></span>
+  <span className="name">{role ? <RoleAvatar role={role} size={15} /> : <span className="avatar">{name?.[0] || '?'}</span>}<span>{name}{sub && <div className="rrn">{sub}</div>}</span></span>
 )
 // 주민번호(마스킹값 포함) 한 칸
-export const Rrn = ({ v }) => <span className="rrn">{v ? <Pii>{v}</Pii> : '-'}</span>
+export const Rrn = ({ v }) => <span className="rrn">{v || '-'}</span>
 
 /* ---------- 모션 ---------- */
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -495,7 +494,7 @@ export function Dropzone({ value, onChange, accept, required, id }) {
 }
 
 // field: { name, label, type?, required?, options?: [[value,label]], hint?, full?, placeholder?,
-//   maxLength?, pattern?(RegExp), patternMsg?, min?, max?, step?, integer?, maxMB?(파일), pii?(개인정보 칸), normalize?(v)=>v, validate?(v, values)=>오류문구 }
+//   maxLength?, pattern?(RegExp), patternMsg?, min?, max?, step?, integer?, maxMB?(파일), normalize?(v)=>v, validate?(v, values)=>오류문구 }
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 // 달력에 없는 날(2월 30일 등)을 거른다. 시간대에 따라 날짜가 밀리지 않게 UTC 기준으로 비교한다
@@ -531,7 +530,7 @@ export function Field({ f, value, onChange, error }) {
   const errId = useId()
   const common = {
     id: f.name, name: f.name, required: f.required, disabled: f.disabled, placeholder: f.placeholder,
-    className: `input${f.pii ? ' pii' : ''}${error ? ' invalid' : ''}`,
+    className: `input${error ? ' invalid' : ''}`,
     'aria-invalid': error ? true : undefined, 'aria-describedby': error ? errId : undefined,
   }
   const set = (v) => onChange(f.normalize ? f.normalize(v) : v)
@@ -650,10 +649,10 @@ export const REASON = { name: 'reason', label: '사유', required: true, type: '
 // 개인정보 칸 공통 규칙 (서버 스키마와 같은 형식). 붙여넣은 공백은 지운다
 const noSpace = (v) => v.replace(/\s+/g, '')
 export const PII_FIELD = {
-  name: { maxLength: 50, pii: true },
-  resident_num: { pii: true, normalize: noSpace, pattern: /^\d{6}-?\d{7}$/, patternMsg: '주민등록번호는 숫자 13자리(000000-0000000)로 입력하세요.', placeholder: '000000-0000000', inputMode: 'numeric' },
-  phone: { pii: true, normalize: noSpace, pattern: /^[0-9-]{1,20}$/, patternMsg: '숫자와 -만 20자 이내로 입력하세요.', inputMode: 'tel' },
-  bank_account: { pii: true, normalize: noSpace, pattern: /^[0-9-]{1,50}$/, patternMsg: '계좌번호는 숫자와 -만 입력하세요.', inputMode: 'numeric' },
+  name: { maxLength: 50 },
+  resident_num: { normalize: noSpace, pattern: /^\d{6}-?\d{7}$/, patternMsg: '주민등록번호는 숫자 13자리(000000-0000000)로 입력하세요.', placeholder: '000000-0000000', inputMode: 'numeric' },
+  phone: { normalize: noSpace, pattern: /^[0-9-]{1,20}$/, patternMsg: '숫자와 -만 20자 이내로 입력하세요.', inputMode: 'tel' },
+  bank_account: { normalize: noSpace, pattern: /^[0-9-]{1,50}$/, patternMsg: '계좌번호는 숫자와 -만 입력하세요.', inputMode: 'numeric' },
 }
 export const monthField = (name = 'work_month', label = '업무월') => ({ name, label, type: 'month', required: true })
 export const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined))

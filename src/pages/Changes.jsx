@@ -1,6 +1,5 @@
 import { api } from '../api'
 import { Badge, Person, Card, PageHead, REASON, Table, date, useApi, useApp, useModal, useUrlState } from '../ui'
-import { Pii } from '../pii'
 import { canEdit } from '../roles'
 
 const FIELD = { bank_account: '계좌', contract_hours: '계약시간', unit_wage: '시급', department: '부서', period: '참여 기간' }
@@ -19,14 +18,14 @@ export function ChangeList({ readOnly: forced }) {
   const { scope, user } = useApp()
   const readOnly = forced || !canEdit(user.role)
   // 계좌 값은 개인정보라 가림 대상 (근로시간·시급 등은 아님)
-  const val = (r, v) => (v == null ? '-' : r.field === 'bank_account' ? <Pii>{v}</Pii> : v)
+  const val = (r, v) => (v == null ? '-' : v)
   const [modal, open] = useModal()
   const [field, setField] = useUrlState('field')
   const [confirmed, setConfirmed] = useUrlState('confirmed', 'false')
   const list = useApi('/api/changes', { project_code: scope.project_code, department_code: scope.department_code, work_month: scope.work_month, field, confirmed })
 
   const confirm = (c) => open({
-    title: <><Pii>{c.name}</Pii> {FIELD[c.field]} 변경 확인</>,
+    title: <>{c.name} {FIELD[c.field]} 변경 확인</>,
     intro: c.field === 'bank_account' ? '계좌 변경은 확인해야 지급할 수 있습니다. 본인 확인 여부를 사유에 남기세요.' : `${c.before ?? '-'} → ${c.after ?? '-'}`,
     fields: [REASON], submitLabel: '확인',
     onSubmit: async (v) => { await api.post(`/api/changes/${c.id}/confirm`, v); list.reload() },

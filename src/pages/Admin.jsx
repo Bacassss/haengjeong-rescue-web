@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Person, Card, PageHead, REASON, ROLE, Stat, Table, dt, num, useApi, useModal, useUrlState, resetDeptNames, useDeptNames, projName, LABEL, WORK_KIND, INSURANCE } from '../ui'
-import { Pii, piiText } from '../pii'
 import { displayName } from '../names'
 import { AUDIT_FIELD, AUDIT_VALUE } from '../auditLabels'
 
@@ -69,11 +68,11 @@ export function Users() {
   const edit = (u) => {
     const unknown = scopeFields(names, u.scopes).filter((f) => f.label.startsWith('목록에 없는 범위'))
     open({
-      title: <><Pii>{u.name}</Pii> ({u.username})</>, cols: true,
+      title: <>{u.name} ({u.username})</>, cols: true,
       intro: [SCOPE_INTRO, unknown.length ? `목록에 없는 범위가 ${unknown.length}개 있습니다. 잘못 저장된 범위라면 체크를 풀고 맞는 부서를 고르세요.` : null].filter(Boolean).join('\n'),
       initial: { name: u.name, role: u.role, pii_access: u.pii_access, is_active: u.is_active, ...scopeInitial(u.scopes) },
       fields: [
-        { name: 'name', label: '이름', maxLength: 50, pii: true }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
+        { name: 'name', label: '이름', maxLength: 50 }, { name: 'role', label: '역할', type: 'select', required: true, options: ROLE_OPTS },
         { name: 'password', label: '비밀번호 초기화', type: 'password', hint: '입력하면 다음 로그인 때 변경을 요구합니다.' },
         { name: 'pii_access', label: '개인정보 출력 권한', type: 'checkbox' },
         { name: 'is_active', label: '계정 사용', type: 'checkbox' },
@@ -105,7 +104,7 @@ export function Users() {
           { key: 'scopes', label: '범위', render: (r) => showScopes(r.scopes, names) },
           { key: 'pii', label: '개인정보', render: (r) => (r.pii_access ? <Badge v="needs_review">출력 가능</Badge> : '-') },
           { key: 's', label: '상태', render: (r) => (r.locked ? <Badge v="rejected">잠김</Badge> : r.is_active ? <Badge v="active">사용</Badge> : <Badge v="exited">중지</Badge>) },
-          { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${piiText(r.name, r.username)} 계정 수정`}>수정</button> },
+          { key: 'a', label: '', sort: false, render: (r) => <button className="btn sm" onClick={() => edit(r)} aria-label={`${r.name} 계정 수정`}>수정</button> },
         ]} />
       </Card>
       {modal}
@@ -171,7 +170,6 @@ const AUDIT_TARGET = {
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 // 서버 값을 읽을 수 있게 바꾼다. 내부 번호(ID)는 계정이면 이름으로, 아니면 '내부 번호'로만 보이고 전체 값은 마우스를 올리면 보인다.
-const PII_KEY = /(^|_)(name|phone|mobile|account|resident|rrn|holder|address)(_|$)/i
 function AuditVal({ k, x, who, depts }) {
   if (x === undefined) return '-'
   if (x === null || x === '') return <span className="muted">(비어 있음)</span>
@@ -181,14 +179,12 @@ function AuditVal({ k, x, who, depts }) {
     return (
       <details className="audit-raw">
         <summary className="muted">상세 데이터 보기</summary>
-        <pre><Pii>{JSON.stringify(x, null, 2)}</Pii></pre>
+        <pre>{JSON.stringify(x, null, 2)}</pre>
       </details>
     )
   }
   const v = String(x)
-  // 이름·연락처·주민번호·계좌·주소 항목의 값은 개인정보 가림 대상
-  if (PII_KEY.test(k)) return <Pii>{v}</Pii>
-  if (UUID.test(v)) return who[v] ? <Pii>{who[v]}</Pii> : <span className="muted" title={v}>내부 번호</span>
+  if (UUID.test(v)) return who[v] || <span className="muted" title={v}>내부 번호</span>
   if (ISO_TIME.test(v)) return dt(v)
   if (/department_code/.test(k)) return depts?.get(v) ?? v
   if (/project_code/.test(k)) return projName(depts, v)
@@ -245,7 +241,7 @@ export function AuditLogs({ embedded }) {
       </div>}>
         <Table {...logs} rows={rows} columns={[
           { key: 'created_at', label: '시각', render: (r) => dt(r.created_at) },
-          { key: 'actor_name', label: '처리자', render: (r) => (r.actor_id && who[r.actor_id] ? <Pii>{r.actor_name}</Pii> : r.actor_name) },
+          { key: 'actor_name', label: '처리자' },
           { key: 'action_name', label: '행위', render: (r) => <span title={r.action}>{r.action_name}</span> },
           // 대상은 내부 번호 대신 종류만 보이고, 누르면 같은 대상의 기록만 모아 본다
           { key: 'target_name', label: '대상', render: (r) => <button type="button" className="link-btn" title="이 대상의 기록만 보기" onClick={() => { setOffset(0); setF({ target_type: r.target_type, target_id: r.target_id }) }}>{r.target_name}</button> },

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell, Building2, CircleHelp, CalendarClock, Calculator, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Command, Eye, EyeOff,
-  FileDown, FileSpreadsheet, GitCompare, History, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, PanelLeftClose, PanelLeftOpen,
+  FileDown, FileSpreadsheet, GitCompare, History, KeyRound, LayoutDashboard, ListChecks, Loader2, LogOut, PanelLeftClose, PanelLeftOpen,
   ScrollText, RotateCw, Search, Send, ShieldAlert, ShieldCheck, Trash2, TriangleAlert, Users as UsersIcon, UserCog, Wallet, XCircle,
 } from 'lucide-react'
 import { api, getToken, setToken } from './api'
@@ -12,7 +12,6 @@ import { JinjuScape } from './scape'
 import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, composing, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
 import { displayName } from './names'
 import { HEAD, OFFICER, STAFF, ADMIN, LABEL_FOR, homeOf, isDeptRole, menuOf, ownScope } from './roles'
-import { Pii, piiText, setPiiMask, usePiiMask } from './pii'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -201,28 +200,55 @@ function usePrivacy() {
   return [lock, setLock]
 }
 
+// 경과 시간: 1분 미만은 '방금', 그 뒤로는 'N분 전', 한 시간이 넘으면 'N시간 전'
+const ago = (ms) => {
+  const m = Math.floor(ms / 60000)
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`
+}
+
+// 뒤의 업무 화면은 그대로 둔 채(입력 중이던 내용 유지) 강하게 흐리고, 조작·포커스·스크린리더를 막는다
 function Privacy({ user, lock, onBack }) {
   const [now, setNow] = useState(() => new Date())
   const box = useRef(null)
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 10000); return () => clearInterval(t) }, [])
-  // 뒤 화면(열린 창 포함)은 키보드·스크린리더로도 닿지 않게 한다
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
   useEffect(() => {
-    const others = [...document.body.children].filter((e) => e !== box.current)
+    const root = document.documentElement
     const prev = document.activeElement
-    others.forEach((e) => { e.inert = true })
-    box.current.querySelector('button').focus()
-    return () => { others.forEach((e) => { e.inert = false }); prev?.focus?.() }
+    const back = () => box.current?.querySelector('.privacy-back')
+    // 뒤 화면(열린 창·토스트 포함, 나중에 붙는 것까지)은 inert + aria-hidden
+    const hide = (e) => { if (e !== box.current && e.nodeType === 1 && e.tagName !== 'SCRIPT') { e.inert = true; e.setAttribute('aria-hidden', 'true') } }
+    const show = (e) => { if (e.nodeType === 1) { e.inert = false; e.removeAttribute('aria-hidden') } }
+    ;[...document.body.children].forEach(hide)
+    const mo = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach(hide)))
+    mo.observe(document.body, { childList: true })
+    root.setAttribute('data-away', '')
+    // 키보드는 자리 비움 카드 안에서만: Tab은 '업무로 돌아가기'에 머물고, 뒤 화면의 단축키(Esc로 창 닫기, Ctrl K 등)는 받지 않는다
+    const key = (e) => {
+      if (e.key === 'Tab') { e.preventDefault(); back()?.focus() }
+      if (!box.current?.contains(e.target) || e.key === 'Escape') e.stopPropagation()
+    }
+    const keep = (e) => { if (!box.current?.contains(e.target)) back()?.focus() }
+    window.addEventListener('keydown', key, true)
+    document.addEventListener('focusin', keep, true)
+    back()?.focus()
+    return () => {
+      mo.disconnect()
+      window.removeEventListener('keydown', key, true)
+      document.removeEventListener('focusin', keep, true)
+      root.removeAttribute('data-away')
+      ;[...document.body.children].forEach(show)
+      prev?.focus?.({ preventScroll: true })
+    }
   }, [])
-  const mins = Math.floor((now - lock.at) / 60000)
   return createPortal(
-    <div className="privacy" ref={box} role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+    <div className="privacy" ref={box} role="dialog" aria-modal="true" aria-labelledby="privacy-title" aria-describedby="privacy-hint">
       <div className="privacy-col">
-        <time className="privacy-clock">{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
+        <time className="privacy-clock" dateTime={now.toISOString()}>{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
         <p className="privacy-date">{now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
-        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title"><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role]}</small></div></div>
-        <span className="privacy-pill"><EyeOff size={14} />{lock.idle ? `${IDLE_MIN}분 동안 작업이 없어 화면을 가렸습니다` : '자리 비움'} · {mins < 1 ? '방금' : `${mins}분 전부터`}</span>
-        <button className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
-        <p className="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 새로고침해도 가림은 풀리지 않습니다. 돌아가면 보던 화면으로 이어지며, 저장하지 않은 입력은 사라질 수 있습니다.</p>
+        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
+        <span className="privacy-pill"><EyeOff size={14} aria-hidden="true" />자리 비움 · {ago(now - lock.at)}</span>
+        <button type="button" className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
+        <p className="privacy-hint" id="privacy-hint">{lock.idle && `${IDLE_MIN}분 동안 작업이 없어 `}개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
     </div>,
@@ -374,7 +400,7 @@ function Account({ user, menus, onClose }) {
     <Modal title="내 계정" onClose={onClose}>
       <div className="acct-head">
         <RoleAvatar role={user.role} size={24} />
-        <div><b><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role] ?? user.role}</small></div>
+        <div><b>{displayName(user.name)}</b><small>{ROLE[user.role] ?? user.role}</small></div>
         <p className="city-tag">진주시 · 행정 구조대</p>
       </div>
       <dl className="acct">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -506,7 +532,6 @@ function Shell({ user, logout, setUser }) {
   const [bye, setBye] = useState(false)
   const [pal, setPal] = useState(false)
   const [lock, setLock] = usePrivacy()
-  const piiOn = usePiiMask()
   // 직접 접거나 펼친 선택이 우선, 없으면 1280px 미만 화면에서 자동으로 접는다
   const [pref, setPref] = useState(() => localStorage.getItem('sidebar') || '')
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches)
@@ -587,8 +612,6 @@ function Shell({ user, logout, setUser }) {
   }, [])
   const toggle = () => { const v = collapsed ? 'open' : 'collapsed'; localStorage.setItem('sidebar', v); setPref(v) }
   const mac = /Mac/.test(navigator.platform)
-  // 자리 비움 중에는 업무 화면을 아예 그리지 않는다 (가림 뒤 DOM에도 개인정보가 남지 않게)
-  if (lock) return <Privacy user={user} lock={lock} onBack={() => setLock(null)} />
 
   return (
     <div className={`shell${collapsed ? ' collapsed' : ''}`}>
@@ -614,9 +637,9 @@ function Shell({ user, logout, setUser }) {
           })}
         </nav>
         <div className="sidebar-foot">
-          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={piiText(displayName(user.name), ROLE[user.role])} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${piiText(displayName(user.name), ROLE[user.role])} · 내 계정 보기`}>
+          <button type="button" className="user-card" onClick={() => setAcct(true)} data-tip={displayName(user.name)} data-tip-sub={`${ROLE[user.role]} · 내 계정 보기`} aria-label={`${displayName(user.name)} · 내 계정 보기`}>
             <RoleAvatar role={user.role} size={16} />
-            <div className="user-text"><b><Pii>{displayName(user.name)}</Pii></b><small>{ROLE[user.role]}</small></div>
+            <div className="user-text"><b>{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div>
             <ChevronRight size={15} className="user-go" aria-hidden="true" />
           </button>
           <button className="side-btn" onClick={() => setPw(true)} data-tip="비밀번호 변경" aria-label="비밀번호 변경"><KeyRound size={17} /><span>비밀번호 변경</span></button>
@@ -633,8 +656,7 @@ function Shell({ user, logout, setUser }) {
           <button className="kbd-btn" onClick={() => setPal(true)} aria-label={`메뉴 검색 (${mac ? '⌘' : 'Ctrl'} K)`}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
           {/* 아이콘 버튼은 한 묶음으로 두어 줄바꿈 때 따로 떨어지지 않게 한다 */}
           <div className="top-icons">
-          <button className={`icon-btn${piiOn ? ' on' : ''}`} onClick={() => setPiiMask(!piiOn)} aria-pressed={piiOn} aria-label={piiOn ? '개인정보 가림 끄기' : '개인정보 가림 켜기 (이름·연락처·주민번호·계좌 흐리게)'} title={piiOn ? '개인정보 가림 켜짐 · 누르면 끕니다' : '개인정보 가림 · 이름·연락처·주민번호·계좌를 흐리게'}>{piiOn ? <EyeOff size={19} /> : <Eye size={19} />}</button>
-          <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="자리 비움 (화면 전체 잠금)" title="자리 비움 · 화면 전체를 잠급니다"><Lock size={18} /></button>
+          <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="자리 비움 (화면 가리기)" title="자리 비움 · 화면 가리기"><EyeOff size={19} /></button>
           <button className="icon-btn" onClick={() => setTour(loc.pathname)} aria-label="이 화면 안내 보기" title="이 화면 안내 보기"><CircleHelp size={19} /></button>
           <NavLink to="/notifications" className="icon-btn" aria-label={`알림${unread?.count ? ` ${unread.count}건` : ''}`}>
             <Bell size={19} />{unread?.count > 0 && <span className="dot" key={unread.count}>{unread.count > 99 ? '99+' : unread.count}</span>}
@@ -659,6 +681,7 @@ function Shell({ user, logout, setUser }) {
       {intro && <Intro user={user} onDone={() => { sessionStorage.setItem('intro', '1'); setIntro(false) }} />}
       {collapsed && tip && <div className="nav-tip" style={{ left: tip.x, top: tip.y }} aria-hidden="true">{tip.text}{tip.sub && <small>{tip.sub}</small>}</div>}
       {pal && <Palette items={items} role={user.role} onClose={() => setPal(false)} />}
+      {lock && <Privacy user={user} lock={lock} onBack={() => setLock(null)} />}
       {acct && <Account user={user} menus={items.length} onClose={() => setAcct(false)} />}
       {bye && (
         <Modal title="로그아웃할까요?" onClose={() => setBye(false)} footer={<>
