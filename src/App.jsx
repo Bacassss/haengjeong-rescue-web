@@ -237,7 +237,7 @@ function Privacy({ user, lock, onBack }) {
       <div className="privacy-col">
         <time className="privacy-clock" dateTime={now.toISOString()}>{now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</time>
         <p className="privacy-date">{now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
-        <div className="privacy-user"><span className="avatar" aria-hidden="true">{displayName(user.name)?.[0] || '?'}</span><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
+        <div className="privacy-user"><RoleAvatar role={user.role} size={21} /><div><b id="privacy-title">{displayName(user.name)}</b><small>{ROLE[user.role]}</small></div></div>
         <span className="privacy-pill"><EyeOff size={14} aria-hidden="true" />{lock.idle ? `${IDLE_MIN}분 동안 작업이 없어 화면을 가렸습니다` : '자리 비움'} · {mins < 1 ? '방금' : `${mins}분 전부터`}</span>
         <button type="button" className="btn primary privacy-back" onClick={onBack}>업무로 돌아가기</button>
         <p className="privacy-hint" id="privacy-hint">개인정보 보호를 위해 내용을 가렸습니다. 돌아가면 보던 화면 그대로 이어집니다.</p>
