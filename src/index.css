@@ -893,3 +893,40 @@ html[data-pii] input.pii, html[data-pii] textarea.pii { filter: blur(5px); point
   .shell.collapsed .user-card { width: auto; padding: 6px; }
   .shell.collapsed .side-btn { padding: 10px; }
 }
+
+/* 상단 바는 모든 폭에서 한 줄. 남는 폭이 모자라면 경로 표시 → 범위 선택칸(말줄임) 순으로 줄이고, 아이콘 묶음은 줄이지 않는다 */
+.topbar { flex-wrap: nowrap; gap: 10px; }
+.topbar > * { flex-shrink: 0; }
+.topbar > .spacer { flex: 1 1 0; min-width: 0; }
+.topbar > .crumb { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.topbar > .crumb b { overflow: hidden; text-overflow: ellipsis; }
+.topbar > .ctx { flex: 0 1 auto; min-width: 0; }
+.ctx-item { min-width: 0; flex: 0 1 auto; }
+.ctx-item select { max-width: 150px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#ctx-d { max-width: 170px; }
+.top-icons { display: flex; align-items: center; gap: 2px; }
+@media (max-width: 1600px) {
+  .kbd-btn { min-width: 0; width: 38px; padding: 0; justify-content: center; }
+  .kbd-btn span, .kbd-btn kbd { display: none; }
+}
+@media (max-width: 1100px) {
+  /* 이름표는 화면에서만 숨기고 스크린리더에는 남긴다 */
+  .ctx-item label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ctx-item select { max-width: 120px; }
+  #ctx-d { max-width: 130px; }
+}
+@media (max-width: 640px) {
+  .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .topbar > .spacer { display: none; }
+  /* 범위 칸은 남는 폭을 모두 쓰고, 넘치면 칸 안에서 옆으로 밀어 본다 */
+  .topbar > .ctx { flex: 1 1 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+  .topbar > .ctx:focus-within { -webkit-mask-image: none; mask-image: none; }
+  .topbar > .ctx > .ctx-item { flex-shrink: 0; }
+  .topbar > .ctx::-webkit-scrollbar { display: none; }
+  .ctx-item { padding: 0 4px; }
+  .ctx-item select { max-width: 76px; font-size: 13px; }
+  #ctx-d { max-width: 84px; }
+  .ctx-item input[type=month] { width: 104px; font-size: 13px; }
+  .top-icons { gap: 0; }
+  .top-icons .icon-btn, .kbd-btn { width: 34px; height: 34px; }
+}

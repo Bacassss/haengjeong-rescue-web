@@ -36,11 +36,21 @@ export function useApi(path, params) {
 }
 
 /* ---------- 포맷 ---------- */
-export const won = (v) => (v === null || v === undefined || v === '' ? '-' : `${Number(v).toLocaleString('ko-KR')}원`)
-export const num = (v) => (v === null || v === undefined || v === '' ? '-' : Number(v).toLocaleString('ko-KR'))
-export const date = (v) => (v ? String(v).slice(0, 10) : '-')
+// 값이 없거나 숫자·날짜로 읽을 수 없으면 '-'로 둔다 ('NaN원'·'Invalid Date'가 화면에 나오지 않게).
+// 서버 금액은 Decimal 문자열("10030.00")로 오고, 화면에서는 '1,234,000원'처럼 쓴 값도 들어올 수 있다
+export const toNum = (v) => {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/[,\s원]/g, ''))
+  return Number.isFinite(n) ? n : null
+}
+export const num = (v) => { const n = toNum(v); return n === null ? '-' : n.toLocaleString('ko-KR') }
+export const won = (v) => { const n = toNum(v); return n === null ? '-' : `${n.toLocaleString('ko-KR')}원` }
+export const date = (v) => (v && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : '-')
 // 날짜·시각은 모든 화면에서 '2026-11-30 13:12' 한 가지로 표기한다
-export const dt = (v) => (v ? new Date(v).toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-')
+export const dt = (v) => {
+  const d = v ? new Date(v) : null
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
+}
 export const today = () => new Date().toLocaleDateString('sv-SE')
 export const thisMonth = () => today().slice(0, 7)
 // 월초에는 지난달 마감(제출·검증·계산·지급)이 진행 중이므로, 이 날짜까지는 지난달을 기본 업무월로 쓴다.

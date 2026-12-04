@@ -18,6 +18,7 @@ const BAR = { none: 'yellow', draft: 'gray', submitted: 'blue', approved: 'green
 const DATES = [['request_date', '제출 요청일'], ['due_date', '제출 마감일'], ['final_reminder_date', '최종 독촉일'], ['payment_date', '지급일']]
 const dday = (d) => {
   const n = Math.round((new Date(d) - new Date(today())) / 86400000)
+  if (!Number.isFinite(n)) return '-'
   return n > 0 ? `D-${n}` : n === 0 ? '오늘' : `${-n}일 지남`
 }
 

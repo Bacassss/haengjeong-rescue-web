@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api } from '../api'
 import { dayOff, holidaysKnown, nextWorkday } from '../holidays'
-import { Alert, Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, dt, useApi, useApp, useDeptNames, projName, projectField, useModal, useUrlState } from '../ui'
+import { Alert, Badge, Card, ErrorBox, Modal, PageHead, REASON, Stat, Table, Tabs, dt, useApi, useApp, useDeptNames, projName, projectField, useModal, useUrlState, toNum } from '../ui'
 
 // 날짜 순서: 요청일 ≤ 마감일 ≤ 최종 독촉일, 지급일은 마감일 이후
 const notBefore = (key, label) => (v, all) => (all[key] && v < all[key] ? `${label}보다 빠를 수 없습니다.` : null)
@@ -118,8 +118,8 @@ function Status({ s, onClose }) {
       {sum && (
         <div className="grid grid-4" style={{ marginBottom: 16 }}>
           <Stat label="대상 부서" value={sum.total_departments} unit="곳" />
-          <Stat label="제출률" value={Number(sum.submission_rate).toFixed(0)} unit="%" />
-          <Stat label="승인률" value={Number(sum.approval_rate).toFixed(0)} unit="%" />
+          <Stat label="제출률" value={toNum(sum.submission_rate) === null ? '-' : toNum(sum.submission_rate).toFixed(0)} unit="%" />
+          <Stat label="승인률" value={toNum(sum.approval_rate) === null ? '-' : toNum(sum.approval_rate).toFixed(0)} unit="%" />
           <Stat label="기한 초과" value={sum.overdue_departments} unit="곳" attn={sum.overdue_departments > 0} />
         </div>
       )}

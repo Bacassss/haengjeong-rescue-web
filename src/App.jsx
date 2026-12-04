@@ -428,7 +428,7 @@ function ContextBar() {
     <div className="ctx" role="group" aria-label="조회 범위" title={scopeLock || undefined}>
       <div className="ctx-item">
         <label htmlFor="ctx-p">사업</label>
-        <select id="ctx-p" style={{ maxWidth: 140 }} value={scope.project_code} disabled={!!scopeLock}
+        <select id="ctx-p" value={scope.project_code} disabled={!!scopeLock} title={scope.project_code ? projName(names, scope.project_code) : '전체'}
           onChange={(e) => setScope({ ...scope, project_code: e.target.value, department_code: '' })}>
           {!dept && <option value="">전체</option>}
           {/* 저장돼 있던 사업이 목록에 없어도 사라지지 않게 */}
@@ -439,7 +439,7 @@ function ContextBar() {
       <span className="ctx-sep" />
       <div className="ctx-item">
         <label htmlFor="ctx-d">부서</label>
-        <select id="ctx-d" style={{ maxWidth: 160 }} value={scope.department_code} onChange={(e) => setScope({ ...scope, department_code: e.target.value })} disabled={!scope.project_code || !!scopeLock}>
+        <select id="ctx-d" value={scope.department_code} title={scope.department_code ? names?.get(scope.department_code) ?? scope.department_code : '전체'} onChange={(e) => setScope({ ...scope, department_code: e.target.value })} disabled={!scope.project_code || !!scopeLock}>
           {!dept && <option value="">전체</option>}
           {/* 부서 목록을 아직 못 불러왔어도 고정된 자기 부서는 보이게 */}
           {dept && scope.department_code && !deptOpts.some((d) => d.department_code === scope.department_code) && <option value={scope.department_code}>{names?.get(scope.department_code) ?? scope.department_code}</option>}
@@ -631,12 +631,15 @@ function Shell({ user, logout, setUser }) {
           <div className="spacer" />
           <ContextBar />
           <button className="kbd-btn" onClick={() => setPal(true)} aria-label={`메뉴 검색 (${mac ? '⌘' : 'Ctrl'} K)`}><Search size={15} /><span style={{ flex: 1, textAlign: 'left' }}>메뉴 검색</span><kbd>{mac ? <><Command size={11} />K</> : 'Ctrl K'}</kbd></button>
+          {/* 아이콘 버튼은 한 묶음으로 두어 줄바꿈 때 따로 떨어지지 않게 한다 */}
+          <div className="top-icons">
           <button className={`icon-btn${piiOn ? ' on' : ''}`} onClick={() => setPiiMask(!piiOn)} aria-pressed={piiOn} aria-label={piiOn ? '개인정보 가림 끄기' : '개인정보 가림 켜기 (이름·연락처·주민번호·계좌 흐리게)'} title={piiOn ? '개인정보 가림 켜짐 · 누르면 끕니다' : '개인정보 가림 · 이름·연락처·주민번호·계좌를 흐리게'}>{piiOn ? <EyeOff size={19} /> : <Eye size={19} />}</button>
           <button className="icon-btn" onClick={() => { setPal(false); setLock({ at: Date.now(), idle: false }) }} aria-label="자리 비움 (화면 전체 잠금)" title="자리 비움 · 화면 전체를 잠급니다"><Lock size={18} /></button>
           <button className="icon-btn" onClick={() => setTour(loc.pathname)} aria-label="이 화면 안내 보기" title="이 화면 안내 보기"><CircleHelp size={19} /></button>
           <NavLink to="/notifications" className="icon-btn" aria-label={`알림${unread?.count ? ` ${unread.count}건` : ''}`}>
             <Bell size={19} />{unread?.count > 0 && <span className="dot" key={unread.count}>{unread.count > 99 ? '99+' : unread.count}</span>}
           </NavLink>
+          </div>
         </header>
         <main className="content" key={loc.pathname}>
           <PageBoundary key={loc.pathname}>
