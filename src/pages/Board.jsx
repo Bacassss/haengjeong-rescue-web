@@ -1,29 +1,31 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { AlertTriangle, ArrowRight, CalendarDays, Landmark } from 'lucide-react'
-import { Alert, Badge, Card, Empty, ErrorBox, Modal, PageHead, dt, num, projName, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
+import { AlertOctagon, AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, CircleAlert, CircleCheck, CircleDashed, Clock3, FileCheck2, Info, ListChecks, PencilLine, Send, Wallet, XCircle } from 'lucide-react'
+import { Alert, Badge, Card, ErrorBox, Modal, PageHead, Stat, Table, dt, num, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
 import { canEdit } from '../roles'
 
-// 제출 현황판 (인건비 담당자·시스템 관리자·조회자): 승인 완료율, 상태별 부서 수, 제출 일정, 부서별 카드.
+// 제출 현황판 (인건비 담당자·시스템 관리자·조회자). 현황 대시보드와 같은 모양(마감 진행 패널·숫자 카드·브리핑·표)을 그대로 쓴다.
 // 부서 목록에 있는데 제출이 없으면 '미제출'로 본다. 제출 대상 부서 확정·독촉은 마감·독촉 화면에서 한다
-// 상태: [이름, 배지 색]. 상태 색 띠는 CSS 의 .bd-<상태>
+// 상태: [이름, 배지 색, 아이콘, 아이콘 색, 활동 점 색]
 const STATE = {
-  none: ['미제출', 'yellow'],
-  draft: ['작성 중', ''],
-  submitted: ['승인 대기', 'blue'],
-  approved: ['승인 완료', 'green'],
-  rejected: ['반려', 'red'],
+  none: ['미제출', 'yellow', CircleDashed, 'yellow', '#e9a91b'],
+  draft: ['작성 중', '', PencilLine, 'gray', '#8a96a8'],
+  submitted: ['승인 대기', 'blue', Clock3, 'blue', '#256ef4'],
+  approved: ['승인 완료', 'green', CheckCircle2, 'green', '#2aa148'],
+  rejected: ['반려', 'red', XCircle, 'gray', '#de3412'],
 }
 const FILTERS = ['none', 'draft', 'submitted', 'approved', 'rejected']
 const ORDER = ['rejected', 'none', 'draft', 'submitted', 'approved'] // 손이 필요한 부서가 앞에 온다
-const DATES = [['request_date', '자료 요청'], ['due_date', '제출 마감'], ['final_reminder_date', '최종 독촉'], ['payment_date', '급여 지급']]
+const DATES = [['request_date', '자료 요청', Send], ['due_date', '제출 마감', FileCheck2], ['final_reminder_date', '최종 독촉', CircleAlert], ['payment_date', '급여 지급', Wallet]]
 const dayDiff = (d) => Math.round((new Date(d) - new Date(today())) / 86400000)
 const dday = (n) => (!Number.isFinite(n) ? '-' : n > 0 ? `D-${n}` : n === 0 ? 'D-day' : `${-n}일 지남`)
 const shortDay = (d) => {
   const x = new Date(`${d}T00:00:00`)
   return Number.isNaN(x.getTime()) ? '-' : `${x.getMonth() + 1}/${x.getDate()} (${'일월화수목금토'[x.getDay()]})`
 }
+const monthName = (m) => m.replace(/^(\d{4})-(\d{2})$/, (_, y, mo) => `${y}년 ${Number(mo)}월`)
+const names3 = (list) => `${list.slice(0, 3).map((r) => r.name).join(', ')}${list.length > 3 ? ` 외 ${list.length - 3}곳` : ''}`
 
 // 일정마다 제출 대상 부서 확정본을 불러온다. 일정이 바뀌지 않으면 다시 부르지 않고, 늦게 온 응답은 버린다
 function useTargets(schedules) {
@@ -42,29 +44,61 @@ function useTargets(schedules) {
   return { map: state.ids === ids ? state.map : {}, loading: state.ids !== ids }
 }
 
-function Gauge({ rate }) {
+// 제출 일정 4단계를 대시보드의 단계 표시로. 날짜 기준이며, 제출 마감이 지났는데 승인 전 제출이 남아 있으면 '막힘'으로 보인다
+function Steps({ schedule, unfinished }) {
+  const days = DATES.map(([k]) => dayDiff(schedule[k]))
+  const next = days.findIndex((n) => n >= 0)
   return (
-    <svg className="bd-gauge" viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="50" className="track" />
-      {rate > 0 && <circle cx="60" cy="60" r="50" className="fill" pathLength="100" strokeDasharray={`${rate} 100`} transform="rotate(-90 60 60)" />}
-      <text x="60" y="61">{rate}%</text>
-    </svg>
+    <ol className="close-steps four">
+      {DATES.map(([k, label, Icon], i) => {
+        const past = days[i] < 0
+        const late = k === 'due_date' && past && unfinished > 0
+        const I = late ? CircleAlert : past ? CalendarCheck : Icon
+        const [badge, tone] = late ? ['마감 지남', 'red'] : past ? ['지남', 'gray'] : i === next ? ['다음', 'blue'] : []
+        return (
+          <li key={k} className={`close-step ${late ? 'blocked' : past ? 'active past' : i === next ? 'active now' : 'todo'}`} style={{ '--agent': '#8fbaff' }} aria-current={i === next ? 'step' : undefined}>
+            <div className="close-node">
+              <span className="close-no"><I size={17} aria-hidden="true" /></span>
+              <span className="close-text">
+                <span className="close-label">{i + 1}. {label}{badge && <span className={`badge ${tone}`}>{badge}</span>}</span>
+                <span className="close-metric">{shortDay(schedule[k])} · {dday(days[i])}</span>
+                {late && <span className="close-why">미제출·작성 중·반려 {unfinished}곳</span>}
+              </span>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
-// 날짜 기준 일정표. 오늘 이후 첫 단계를 '다음 단계'로 강조한다
-function Timeline({ schedule }) {
-  const days = DATES.map(([k]) => dayDiff(schedule[k]))
-  const now = days.findIndex((n) => n >= 0)
+// 확인할 항목: 대시보드 브리핑 카드 모양. 불러온 수치에서 그대로 뽑는다
+function Checks({ lines }) {
+  const ICON = { red: [AlertOctagon, 'var(--danger)'], yellow: [AlertTriangle, 'var(--warning)'], green: [CircleCheck, 'var(--success)'], blue: [Info, 'var(--primary)'] }
   return (
-    <ol className="bd-line">
-      {DATES.map(([k, label], i) => (
-        <li key={k} className={i === now ? 'now' : days[i] < 0 ? 'past' : ''} aria-current={i === now ? 'step' : undefined}>
-          <span className="dot" aria-hidden="true">{i + 1}</span>
-          <b>{label}</b>
-          <span>{shortDay(schedule[k])}</span>
-          <small>{dday(days[i])}</small>
-        </li>
+    <section className="card ai-card">
+      <div className="card-head"><h2><ListChecks size={17} aria-hidden="true" /><span className="ai-title">확인할 항목</span></h2></div>
+      <div className="card-body ai-lines">
+        {lines.map((l) => {
+          const [I, color] = ICON[l.tone]
+          return (
+            <div key={l.key} className="ai-line">
+              <I size={17} color={color} aria-hidden="true" />
+              <div className="ai-body"><span>{l.text}{l.to && <> <Link to={l.to}>{l.cta} →</Link></>}</span></div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+// 대시보드의 활동 목록 모양: 점 색은 상태
+function Feed({ items }) {
+  return (
+    <ol>
+      {items.map((x) => (
+        <li key={x.id} style={{ '--agent': STATE[x.state][4] }}><i /><span><b>{STATE[x.state][0]}</b>{x.text}</span><time>{x.time}</time></li>
       ))}
     </ol>
   )
@@ -79,27 +113,23 @@ function DeptDrawer({ row, month, edit, onClose }) {
       {row.sub ? <Link className="btn primary" to={`/submissions?open=${row.sub.id}`}>제출 상세 보기<ArrowRight size={15} /></Link>
         : edit && <Link className="btn primary" to="/deadlines">마감·독촉으로<ArrowRight size={15} /></Link>}
     </>}>
-      <div className="bd-drawer">
-        <Badge v="x" tone={STATE[row.state][1]}>{STATE[row.state][0]}</Badge>
-        {!row.sub ? <p className="muted">{month} 업무월에 접수된 제출이 없습니다.</p> : (
+      <div className="board-drawer">
+        <Badge v="x" tone={STATE[row.state][1]}>{row.label}</Badge>
+        {!row.sub ? <p className="muted" style={{ marginTop: 12 }}>{month} 업무월에 접수된 제출이 없습니다.</p> : (
           <>
-            <dl className="dl">
-              <dt>최신 차수</dt><dd>{row.sub.latest.version}차</dd>
-              <dt>제출 시각</dt><dd>{dt(row.sub.latest.submitted_at)}</dd>
-              <dt>인원</dt><dd>{num(row.sub.rows)}명</dd>
-              <dt>미해결 오류</dt><dd className={row.sub.open_issues ? 'bd-bad' : ''}>{num(row.sub.open_issues)}건</dd>
+            <dl className="dl" style={{ margin: '16px 0 20px' }}>
+              <dt>최신 차수</dt><dd>{row.v}차</dd>
+              <dt>제출 시각</dt><dd>{dt(row.at)}</dd>
+              <dt>인원</dt><dd>{num(row.people)}명</dd>
+              <dt>미해결 오류</dt><dd style={row.issues ? { color: 'var(--danger)' } : undefined}>{num(row.issues)}건</dd>
             </dl>
-            <h3>제출 이력</h3>
-            <ErrorBox error={detail.error} />
-            {detail.loading && <div className="skel" style={{ width: '60%' }} />}
-            <ol className="bd-hist">
-              {versions.map((v) => (
-                <li key={v.id} className={`bd-${STATE[v.status] ? v.status : 'draft'}`}>
-                  <b>{v.version}차 · {(STATE[v.status] || STATE.draft)[0]}</b>
-                  <span>{v.submitted_at ? `${dt(v.submitted_at)} 제출` : `${dt(v.created_at)} 작성`}{v.locked ? ' · 잠금' : ''}</span>
-                </li>
-              ))}
-            </ol>
+            <Card title="제출 이력" count={detail.data ? versions.length : null}>
+              <ErrorBox error={detail.error} />
+              {detail.loading && <div className="card-body"><div className="skel" style={{ width: '60%' }} /></div>}
+              <div className="agent-log">
+                <Feed items={versions.map((v) => ({ id: v.id, state: STATE[v.status] ? v.status : 'draft', text: `${v.version}차${v.locked ? ' · 잠금' : ''}`, time: v.submitted_at ? `${dt(v.submitted_at)} 제출` : `${dt(v.created_at)} 작성` }))} />
+              </div>
+            </Card>
           </>
         )}
       </div>
@@ -136,13 +166,14 @@ export default function Board() {
   })
   // 화면에는 부서·사업 이름만 쓴다 (코드는 보이지 않는다)
   const nameBy = new Map((depts.data || []).map((d) => [`${d.project_code}|${d.department_code}`, d.department_name]))
-  const projectName = (pc) => names?.projects?.get(pc) ?? '사업명 미등록'
+  const projectName = (pc) => names?.projects?.get(pc) ?? '사업 정보 없음'
   const rows = basis.flatMap(({ pc, list }) => list.map((department_code) => {
     const id = `${pc}|${department_code}`
     const s = byKey.get(id)
     const target = targets.map[pc]?.departments?.find((d) => d.department_code === department_code)
-    const name = nameBy.get(id) ?? target?.department_name ?? (department_code === pc ? '부서 미지정' : '부서명 미등록')
-    return { id, name, project: projectName(pc), state: s ? (STATE[s.latest.status] ? s.latest.status : 'draft') : 'none', sub: s }
+    const name = nameBy.get(id) ?? target?.department_name ?? (department_code === pc ? '부서 미지정' : '부서 정보 없음')
+    const state = s ? (STATE[s.latest.status] ? s.latest.status : 'draft') : 'none'
+    return { id, name, project: projectName(pc), state, label: STATE[state][0], sub: s, v: s?.latest.version ?? null, people: s?.rows ?? null, issues: s?.open_issues ?? null, at: s?.latest.submitted_at ?? null }
   })).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.name.localeCompare(b.name, 'ko'))
   // 확정 대상에서 빠졌지만 제출이 있는 부서는 분모에 넣지 않고 따로 알린다
   const outside = (subs.data || []).filter((s) => basis.some((b) => b.pc === s.project_code && b.confirmed) && !rows.some((r) => r.id === `${s.project_code}|${s.department_code}`))
@@ -156,102 +187,106 @@ export default function Board() {
   const basisText = allConfirmed
     ? `분모: 마감·독촉에서 확정한 제출 대상 ${total}개 부서`
     : someConfirmed
-      ? `분모: 확정한 사업은 제출 대상 부서, 확정 전인 사업(${basis.filter((b) => !b.confirmed).map((b) => projName(names, b.pc)).join(', ')})은 활성 부서 전체 · 합계 ${total}개 부서`
+      ? `분모: 확정한 사업은 제출 대상 부서, 확정 전인 사업(${basis.filter((b) => !b.confirmed).map((b) => projectName(b.pc)).join(', ')})은 활성 부서 전체 · 합계 ${total}개 부서`
       : `분모: 제출 대상 부서가 아직 확정되지 않아 활성 부서 전체 ${total}곳`
 
   const failed = subs.error || depts.error
+  const of = (st) => rows.filter((r) => r.state === st)
+  const unfinished = (pc) => rows.filter((r) => r.id.startsWith(`${pc}|`) && ['none', 'draft', 'rejected'].includes(r.state)).length
   const issueRows = (subs.data || []).filter((x) => x.open_issues > 0)
   const issues = issueRows.reduce((n, x) => n + x.open_issues, 0)
   const banks = Array.isArray(bank.data) ? bank.data.length : 0
-  const shown = STATE[filter] ? rows.filter((r) => r.state === filter) : rows
+  const shown = STATE[filter] ? of(filter) : rows
   const open = rows.find((r) => r.id === openId)
-  // 일정 날짜가 같은 사업은 일정표 하나로 묶는다
-  const lines = [...schedules.reduce((m, x) => { const k = DATES.map(([d]) => x[d]).join(); return m.set(k, [...(m.get(k) || []), x]) }, new Map()).values()]
+  // 일정 날짜가 같은 사업은 일정 하나로 묶는다
+  const groups = [...schedules.reduce((m, x) => { const k = DATES.map(([d]) => x[d]).join(); return m.set(k, [...(m.get(k) || []), x]) }, new Map()).values()]
+  // 지금 확인할 곳: 제출 마감이 지난 미제출 → 반려 → 미제출 → 승인 대기 → 작성 중
+  const overdue = of('none').filter((r) => schedules.some((x) => r.id.startsWith(`${x.project_code}|`) && dayDiff(x.due_date) < 0))
+  const urgent = overdue.length ? ['제출 마감이 지난 미제출', overdue]
+    : ['rejected', 'none', 'submitted', 'draft'].map((st) => [STATE[st][0], of(st)]).find(([, l]) => l.length)
+
+  const lines = [
+    banks > 0 && { key: 'bank', tone: 'red', text: `계좌 변경을 확인하지 않은 참여자가 ${banks}명 있습니다. 확인 전까지 급여 지급이 차단됩니다.`, to: '/changes?field=bank_account&confirmed=false', cta: edit ? '확인하기' : '내용 보기' },
+    bank.error && { key: 'bankfail', tone: 'yellow', text: '계좌 변경 확인 여부를 불러오지 못했습니다.' },
+    issues > 0 && { key: 'issues', tone: 'red', text: `미해결 검증 오류가 ${issues}건 (${issueRows.length}개 부서) 남아 있습니다.`, to: edit ? '/validation' : null, cta: '오류 보기' },
+    of('rejected').length > 0 && { key: 'rejected', tone: 'yellow', text: `반려 ${of('rejected').length}곳: ${names3(of('rejected'))}. 부서의 재제출을 확인하세요.` },
+    of('submitted').length > 0 && { key: 'waiting', tone: 'yellow', text: `승인 대기 ${of('submitted').length}곳: ${names3(of('submitted'))}.`, to: '/submissions', cta: '제출 포털 보기' },
+    of('none').length > 0 && { key: 'none', tone: 'blue', text: `미제출 ${of('none').length}곳: ${names3(of('none'))}.`, to: edit ? '/deadlines' : null, cta: '마감·독촉' },
+  ].filter(Boolean)
+  if (!lines.length) lines.push({ key: 'ok', tone: 'green', text: '지금 확인할 항목이 없습니다.' })
+  const recent = (subs.data || []).filter((x) => x.latest.submitted_at).sort((a, b) => new Date(b.latest.submitted_at) - new Date(a.latest.submitted_at)).slice(0, 6)
+    .map((x) => ({ id: x.id, state: STATE[x.latest.status] ? x.latest.status : 'draft', text: `${rows.find((r) => r.sub?.id === x.id)?.name ?? names?.get(x.department_code) ?? '부서 정보 없음'} · ${x.latest.version}차`, time: dt(x.latest.submitted_at) }))
+  const bars = [[count('approved'), 'done'], [count('submitted'), 'active'], [count('rejected'), 'blocked'], [count('none') + count('draft'), '']].filter(([n]) => n)
 
   return (
     <>
-      <PageHead title="제출 현황판" desc={`${scope.project_code ? projName(names, scope.project_code) : '전체 사업'} · ${scope.work_month} 부서별 제출·승인 상태를 한 화면에서 확인합니다.`}>
+      <PageHead title="제출 현황판" desc={`${scope.project_code ? projectName(scope.project_code) : '전체 사업'} · ${scope.work_month} 기준 (오늘 ${today()})`}>
         {edit && <Link to="/deadlines" className="btn">마감·독촉으로<ArrowRight size={15} /></Link>}
       </PageHead>
       {failed && <Alert type={failed.status === 403 ? 'warn' : 'error'}>{failed.status === 403 ? '지금 계정으로는 제출 현황을 볼 수 없습니다.' : failed.message}</Alert>}
       {!failed && (loading ? <div className="card card-body" aria-busy="true"><div className="skel" style={{ width: '70%' }} /></div> : (
         <>
-          <div className="bd-top">
-            <section className="card bd-rate" aria-label={`승인 완료율 ${rate}%, 승인 ${count('approved')} / 대상 ${total}개 부서`}>
-              <Gauge rate={rate} />
-              <div>
-                <span>승인 완료율</span>
-                <b>승인 {count('approved')} / 대상 {total}개 부서</b>
-                <small>{allConfirmed ? '확정' : someConfirmed ? '일부 사업 확정 전' : '대상 확정 전'}</small>
+          <section className="card close">
+            <div className="close-head">
+              <div className="close-title">
+                <h2>{monthName(scope.work_month)} 부서 제출 진행</h2>
+                <p>{!total ? '이 범위에 제출 대상 부서가 없습니다.' : !urgent ? '모든 대상 부서의 제출이 승인되었습니다.' : <>지금 확인할 곳: <b className="bad">{urgent[0]} {urgent[1].length}곳</b> · {names3(urgent[1])}</>}</p>
+                <p className="close-metric">
+                  {basisText}.{!allConfirmed && ' 마감·독촉에서 제출 대상 부서를 확정하면 확정 대상 기준으로 계산합니다.'}
+                  {targetsFailed && ' 일부 사업은 제출 대상을 불러오지 못했습니다.'}
+                  {basis.some((b) => b.changed) && ' 확정한 뒤 바뀐 대상이 있어 다시 확정이 필요합니다.'}
+                  {outside.length > 0 && ` 제출 대상에서 제외된 부서의 제출 ${outside.length}건은 완료율에 넣지 않았습니다.`}
+                </p>
               </div>
+              <div className="close-score" role="img" aria-label={`승인 완료 ${count('approved')} / ${total} 부서, ${rate}%`}>
+                <b>{count('approved')}<small>/ {total} 부서 승인 완료</small></b>
+                <div className="seg5" style={{ gridTemplateColumns: bars.map(([n]) => `${n}fr`).join(' ') || '1fr' }}>{bars.length ? bars.map(([, c], i) => <i key={i} className={c} />) : <i />}</div>
+              </div>
+            </div>
+            {sched.error ? <div className="close-head"><p>제출 일정을 불러오지 못했습니다. {sched.error.message}</p></div>
+              : !schedules.length ? <div className="close-head"><p>{scope.work_month} 제출 일정이 등록되지 않았습니다.{edit && <> <Link to="/deadlines">마감·독촉에서 등록 →</Link></>}</p></div>
+                : groups.map((g) => (
+                  <div key={g[0].id}>
+                    {(groups.length > 1 || g.length > 1) && <div className="close-head"><p><b>{g.map((x) => projectName(x.project_code)).join(' · ')}</b></p></div>}
+                    <Steps schedule={g[0]} unfinished={g.reduce((n, x) => n + unfinished(x.project_code), 0)} />
+                  </div>
+                ))}
+          </section>
+
+          <div className="grid grid-2" style={{ marginTop: 16 }}>
+            <Checks lines={lines} />
+            <section className="card agent-log">
+              <div className="card-head"><h2>최근 제출<span className="count">{recent.length}</span></h2></div>
+              {recent.length ? <Feed items={recent} /> : <div className="card-body"><p className="muted">이 업무월에 접수된 제출이 없습니다.</p></div>}
             </section>
+          </div>
+
+          <div className="grid grid-4" style={{ marginTop: 16 }}>
             {FILTERS.map((st) => (
-              <button key={st} type="button" className={`card bd-count bd-${st}`} aria-pressed={filter === st} onClick={() => setFilter(filter === st ? '' : st)}>
-                <span><i aria-hidden="true" />{STATE[st][0]}</span>
-                <b>{count(st)}</b>
-                <small>개 부서 · {filter === st ? '전체 보기' : '눌러서 보기'}</small>
-              </button>
+              <Stat key={st} icon={STATE[st][2]} tone={STATE[st][3]} label={STATE[st][0]} value={count(st)} unit="곳" attn={st === 'rejected' && count(st) > 0}
+                pressed={filter === st} onClick={() => setFilter(filter === st ? '' : st)} hint={filter === st ? '전체 보기' : '눌러서 아래 표만 보기'} />
             ))}
           </div>
-          <p className={`bd-basis${allConfirmed ? '' : ' warn'}`}>
-            {basisText}.{!allConfirmed && ' 마감·독촉에서 제출 대상 부서를 확정하면 확정 대상 기준으로 계산합니다.'}
-            {targetsFailed && ' 일부 사업은 제출 대상을 불러오지 못했습니다.'}
-            {basis.some((b) => b.changed) && ' 확정한 뒤 바뀐 대상이 있어 다시 확정이 필요합니다.'}
-            {outside.length > 0 && ` 제출 대상에서 제외된 부서의 제출 ${outside.length}건은 완료율에 넣지 않았습니다.`}
-          </p>
+
+          <Card title="부서별 제출 현황" count={shown.length} style={{ marginTop: 16 }}
+            actions={STATE[filter] && <><span className="muted">{STATE[filter][0]}만 표시</span><button type="button" className="btn sm ghost" onClick={() => setFilter('')}>전체 보기</button></>}>
+            <Table
+              rows={shown}
+              onRow={(r) => setOpenId(r.id)}
+              empty={STATE[filter] ? '해당 상태의 부서가 없습니다.' : '이 범위에 부서가 없습니다.'}
+              columns={[
+                { key: 'name', label: '부서', render: (r) => <b>{r.name}</b> },
+                !scope.project_code && { key: 'project', label: '사업' },
+                { key: 'v', label: '차수', render: (r) => (r.v ? `${r.v}차` : '-') },
+                { key: 'label', label: '상태', render: (r) => <Badge v="x" tone={STATE[r.state][1]}>{r.label}</Badge> },
+                { key: 'people', label: '인원', num: true, render: (r) => num(r.people) },
+                { key: 'issues', label: '미해결 오류', num: true, render: (r) => (r.issues ? <span style={{ color: 'var(--danger)' }}>{r.issues}</span> : r.sub ? 0 : '-') },
+                { key: 'at', label: '제출 시각', render: (r) => dt(r.at) },
+              ].filter(Boolean)}
+            />
+          </Card>
         </>
       ))}
-
-      <Card title={<><CalendarDays size={18} aria-hidden="true" />{scope.work_month} 제출 일정</>} pad>
-        {sched.loading ? <div className="skel" style={{ width: '70%' }} /> : sched.error ? <ErrorBox error={sched.error} /> : !schedules.length ? (
-          <p className="muted">{scope.work_month} 제출 일정이 등록되지 않았습니다.{edit && <> <Link to="/deadlines">마감·독촉</Link>에서 등록합니다.</>}</p>
-        ) : lines.map((group) => (
-          <div key={group[0].id} className="bd-sched">
-            {(lines.length > 1 || group.length > 1) && <h3>{group.map((x) => projectName(x.project_code)).join(' · ')}</h3>}
-            <Timeline schedule={group[0]} />
-          </div>
-        ))}
-        {schedules.length > 0 && <p className="bd-note">날짜 기준 일정입니다. 실제 제출·승인·지급 완료 여부와는 별개입니다.</p>}
-      </Card>
-
-      {banks > 0 && (
-        <div className="bd-banner">
-          <Landmark size={18} aria-hidden="true" />
-          <p><b>계좌 변경을 확인하지 않은 참여자 {banks}명</b> 확인 전까지 급여 지급이 차단됩니다.</p>
-          <Link className="btn sm" to="/changes?field=bank_account&confirmed=false">{edit ? '확인하기' : '내용 보기'}</Link>
-        </div>
-      )}
-      {issues > 0 && (
-        <div className="bd-banner">
-          <AlertTriangle size={18} aria-hidden="true" />
-          <p><b>미해결 검증 오류 {issues}건</b> {issueRows.length}개 부서의 제출에 남아 있습니다.</p>
-          {edit && <Link className="btn sm" to="/validation">확인하기</Link>}
-        </div>
-      )}
-
-      {!failed && !loading && (
-        <section className="bd-depts" aria-labelledby="bd-depts-title">
-          <h2 id="bd-depts-title">부서별 제출 현황 <span aria-live="polite">{STATE[filter] ? `${STATE[filter][0]} ${shown.length}개` : `전체 ${total}개`}</span>
-            {STATE[filter] && <button type="button" className="btn sm" onClick={() => setFilter('')}>전체 보기</button>}</h2>
-          {!shown.length ? <div className="card"><Empty title={STATE[filter] ? '해당 상태의 부서가 없습니다.' : '이 범위에 부서가 없습니다.'} /></div> : (
-            <ul>
-              {shown.map((r) => (
-                <li key={r.id}>
-                  <button type="button" className={`card bd-dept bd-${r.state}`} aria-haspopup="dialog" onClick={() => setOpenId(r.id)}>
-                    <b>{r.name}</b>
-                    {!scope.project_code && <small>{r.project}</small>}
-                    <span className="st">{STATE[r.state][0]}{r.sub && ` · ${r.sub.latest.version}차`}</span>
-                    <span className="meta">
-                      <span>{r.sub ? `${num(r.sub.rows)}명` : '인원 -'}</span>
-                      <span className={r.sub?.open_issues ? 'bd-bad' : ''}>{r.sub ? `미해결 오류 ${num(r.sub.open_issues)}` : '미해결 오류 -'}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
       {open && <DeptDrawer row={open} month={scope.work_month} edit={edit} onClose={close} />}
     </>
   )

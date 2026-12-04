@@ -220,7 +220,7 @@ export function Card({ title, count, actions, children, pad, style }) {
 }
 
 // tone: blue|green|red|yellow|gray, to: 링크, bar: [[값, tone], ...]
-export function Stat({ label, value, unit, hint, attn, icon: Icon, tone = 'blue', to, bar, loading }) {
+export function Stat({ label, value, unit, hint, attn, icon: Icon, tone = 'blue', to, bar, loading, onClick, pressed }) {
   const body = (
     <>
       <div className="stat-top">
@@ -233,6 +233,8 @@ export function Stat({ label, value, unit, hint, attn, icon: Icon, tone = 'blue'
     </>
   )
   const cls = `card stat${attn ? ' attn' : ''}`
+  // onClick 을 주면 누르는 필터 카드
+  if (onClick) return <button type="button" className={`${cls} link`} aria-pressed={pressed} onClick={onClick}>{body}</button>
   return to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>
 }
 
@@ -341,10 +343,11 @@ export function projectField(depts, f = {}) {
 
 // 부서 칸에 사업 코드(예: 'P01')만 들어 있으면 부서 없이 올린 자료이므로 코드 대신 '부서 미지정'으로 보여 준다
 const deptName = (depts, code) => depts?.get(code) ?? (/^P\d+$/.test(code ?? '') ? '부서 미지정' : undefined)
+// 이름을 못 찾아도 부서 코드는 화면에 내보내지 않는다 (목록을 불러오는 중이면 '…')
+const deptLabel = (depts, code) => deptName(depts, code) ?? (depts ? '부서 정보 없음' : '…')
 export function Dept({ code }) {
-  const name = deptName(useDeptNames(), code)
-  if (!code) return '-'
-  return name ? <span title={code}>{name}</span> : code
+  const depts = useDeptNames()
+  return code ? deptLabel(depts, code) : '-'
 }
 
 export function Table({ columns, rows, loading, error, onRow, empty = '표시할 내용이 없습니다.', emptyHint, emptyIcon, search, tools }) {
@@ -425,7 +428,7 @@ export function Table({ columns, rows, loading, error, onRow, empty = '표시할
                 <tr key={r.id || r.participation_id || i} style={{ '--i': i }} className={onRow ? 'click' : ''} onClick={onRow ? () => onRow(r) : undefined}
                   tabIndex={onRow ? 0 : undefined} onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(r) : undefined}>
                   {columns.map((c) => (
-                    <td key={c.key || c.label} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : nameOf(c.key, r[c.key]) ? <span title={r[c.key]}>{nameOf(c.key, r[c.key])}</span> : (r[c.key] ?? '-')}</td>
+                    <td key={c.key || c.label} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : c.key === 'department_code' && r[c.key] ? deptLabel(depts, r[c.key]) : nameOf(c.key, r[c.key]) ? <span title={r[c.key]}>{nameOf(c.key, r[c.key])}</span> : (r[c.key] ?? '-')}</td>
                   ))}
                 </tr>
               ))}
