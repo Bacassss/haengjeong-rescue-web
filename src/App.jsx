@@ -217,7 +217,7 @@ function Privacy({ user, lock, onBack }) {
     // 키보드는 자리 비움 카드 안에서만: Tab은 '업무로 돌아가기'에 머물고, 뒤 화면의 단축키(Esc로 창 닫기, Ctrl K 등)는 받지 않는다
     const key = (e) => {
       if (e.key === 'Tab') { e.preventDefault(); back()?.focus() }
-      if (!box.current?.contains(e.target) || e.key === 'Escape') e.stopPropagation()
+      e.stopPropagation() // '업무로 돌아가기' 위의 Enter·Space 는 기본 동작이라 그대로 눌린다
     }
     const keep = (e) => { if (!box.current?.contains(e.target)) back()?.focus() }
     window.addEventListener('keydown', key, true)
