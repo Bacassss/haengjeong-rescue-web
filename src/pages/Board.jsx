@@ -5,7 +5,7 @@ import { AlertOctagon, AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, C
 import { Alert, Badge, Card, Empty, ErrorBox, Modal, PageHead, Stat, dt, num, today, useApi, useApp, useDeptNames, useUrlState } from '../ui'
 import { canEdit } from '../roles'
 
-// 제출 현황판 (인건비 담당자·시스템 관리자·조회자). 현황 대시보드와 같은 모양(마감 진행 패널·숫자 카드·브리핑·표)을 그대로 쓴다.
+// 제출 현황판 (인건비 담당자·시스템 관리자·조회자). 현황 대시보드와 같은 모양(마감 진행 패널·숫자 카드·브리핑)을 그대로 쓴다.
 // 부서 목록에 있는데 제출이 없으면 '미제출'로 본다. 제출 대상 부서 확정·독촉은 마감·독촉 화면에서 한다
 // 상태: [이름, 배지 색, 아이콘, 아이콘 색, 활동 점 색]
 const STATE = {
@@ -311,7 +311,7 @@ export default function Board() {
           <div className="grid grid-4" style={{ marginTop: 16 }}>
             {FILTERS.map((st) => (
               <Stat key={st} icon={STATE[st][2]} tone={STATE[st][3]} label={STATE[st][0]} value={count(st)} unit="곳" attn={st === 'rejected' && count(st) > 0}
-                pressed={filter === st} onClick={() => setFilter(filter === st ? '' : st)} hint={filter === st ? '전체 보기' : '눌러서 아래 표만 보기'} />
+                pressed={filter === st} onClick={() => setFilter(filter === st ? '' : st)} hint={filter === st ? '전체 보기' : '눌러서 아래 카드만 보기'} />
             ))}
           </div>
 
