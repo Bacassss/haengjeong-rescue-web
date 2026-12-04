@@ -4,6 +4,16 @@ import { Badge, Person, Card, PageHead, REASON, Table, date, useApi, useApp, use
 const FIELD = { bank_account: '계좌', contract_hours: '계약시간', unit_wage: '시급', department: '부서', period: '참여 기간' }
 
 export default function Changes() {
+  return (
+    <>
+      <PageHead tag="FN-11" title="전월 대비 변경" desc="전월 확정 자료와 달라진 항목입니다. 계좌 변경은 확인 전까지 지급이 막힙니다." />
+      <ChangeList />
+    </>
+  )
+}
+
+// 변경 목록. readOnly 면 확인 버튼을 감춘다 (확인은 인건비 담당자만 할 수 있다)
+export function ChangeList({ readOnly }) {
   const { scope } = useApp()
   const [modal, open] = useModal()
   const [field, setField] = useUrlState('field')
@@ -19,7 +29,6 @@ export default function Changes() {
 
   return (
     <>
-      <PageHead tag="FN-11" title="전월 대비 변경" desc="전월 확정 자료와 달라진 항목입니다. 계좌 변경은 확인 전까지 지급이 막힙니다." />
       <Card title={`변경 ${list.data?.length ?? ''}건`} actions={<div className="filters">
         <select className="input sm" value={field} onChange={(e) => setField(e.target.value)} aria-label="항목">
           <option value="">모든 항목</option>{Object.entries(FIELD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -36,8 +45,8 @@ export default function Changes() {
           { key: 'after', label: '이번 달', render: (r) => <b>{r.after ?? '-'}</b> },
           { key: 's', label: '상태', render: (r) => (r.confirmed ? <Badge v="confirmed" /> : r.payment_locked ? <Badge v="payment_blocked" /> : <Badge v="needs_review" />) },
           { key: 'created_at', label: '발견일', render: (r) => date(r.created_at) },
-          { key: 'a', label: '', render: (r) => !r.confirmed && <button className="btn sm primary" onClick={() => confirm(r)}>확인</button> },
-        ]} />
+          !readOnly && { key: 'a', label: '', render: (r) => !r.confirmed && <button className="btn sm primary" onClick={() => confirm(r)}>확인</button> },
+        ].filter(Boolean)} />
       </Card>
       {modal}
     </>

@@ -214,7 +214,7 @@ function AuditChange({ before, after, who, depts }) {
   )
 }
 
-export function AuditLogs() {
+export function AuditLogs({ embedded }) {
   const [f, setF] = useState({ target_type: '', target_id: '' })
   const [offset, setOffset] = useState(0)
   const logs = useApi('/api/audit-logs', { ...f, limit: 50, offset })
@@ -231,7 +231,7 @@ export function AuditLogs() {
   }))
   return (
     <>
-      <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다. 표 검색으로 처리자·행위를 찾을 수 있습니다." />
+      {!embedded && <PageHead tag="NFR-10" title="감사 로그" desc="개인정보 조회·출력, 수정, 승인 등 모든 중요 행위가 남습니다. 표 검색으로 처리자·행위를 찾을 수 있습니다." />}
       <Card title="기록" actions={<div className="filters">
         <select className="input sm" value={f.target_type} aria-label="대상 종류" onChange={(e) => { setOffset(0); setF({ ...f, target_type: e.target.value }) }}>
           <option value="">모든 대상</option>

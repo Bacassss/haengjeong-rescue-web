@@ -2,8 +2,8 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell, Building2, CircleHelp, CalendarCheck, CalendarClock, Calculator, CheckCircle2, ChevronDown, ChevronRight, Command, Eye, EyeOff,
-  FileDown, FileSpreadsheet, GitCompare, KeyRound, LayoutDashboard, Loader2, LogOut, PanelLeftClose, PanelLeftOpen, ScanLine,
+  Bell, Building2, CircleHelp, CalendarClock, Calculator, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Command, Eye, EyeOff,
+  FileDown, FileSpreadsheet, GitCompare, History, KeyRound, LayoutDashboard, ListChecks, Loader2, LogOut, PanelLeftClose, PanelLeftOpen,
   ScrollText, RotateCw, Search, Send, ShieldAlert, ShieldCheck, Trash2, TriangleAlert, Users as UsersIcon, UserCog, Wallet, XCircle,
 } from 'lucide-react'
 import { api, getToken, setToken } from './api'
@@ -11,6 +11,7 @@ import { Intro, Tour, tourSeen } from './agents'
 import { JinjuScape } from './scape'
 import { AppCtx, ErrorBox, Logo, FormModal, Modal, ROLE, RoleAvatar, projName, defaultWorkMonth, useApi, useApp, useDeptNames } from './ui'
 import { displayName } from './names'
+import { HEAD, OFFICER, STAFF, ADMIN, LABEL_FOR, homeOf, isDeptRole, menuOf, ownScope } from './roles'
 import Dashboard from './pages/Dashboard'
 import Participants from './pages/Participants'
 import Submissions from './pages/Submissions'
@@ -18,45 +19,48 @@ import Ingest from './pages/Ingest'
 import Validation from './pages/Validation'
 import Payroll from './pages/Payroll'
 import Insurance from './pages/Insurance'
-import Attendance from './pages/Attendance'
 import Changes from './pages/Changes'
 import Deadlines from './pages/Deadlines'
 import Exports from './pages/Exports'
 import Settlements from './pages/Settlements'
-import Ocr from './pages/Ocr'
+import Approvals from './pages/Approvals'
+import ChangeHistory from './pages/History'
+import Board from './pages/Board'
 import Notifications from './pages/Notifications'
 import { Users, AuditLogs, SystemErrors, Departments, Retention } from './pages/Admin'
 
-const NAV = [
-  ['업무', [
-    ['/', '현황 대시보드', 'FN-08', Dashboard, LayoutDashboard],
-    ['/participants', '참여자 관리', 'FN-01', Participants, UsersIcon],
-    ['/attendance', '전자출석', 'FN-12', Attendance, CalendarCheck],
-  ]],
-  ['자료 취합·검증', [
-    ['/submissions', '부서 제출 포털', 'FN-09', Submissions, Send],
-    ['/ingest', '엑셀 취합', 'FN-02', Ingest, FileSpreadsheet],
-    ['/validation', '검증 오류', 'FN-05', Validation, TriangleAlert],
-    ['/changes', '전월 대비 변경', 'FN-11', Changes, GitCompare],
-    ['/ocr', '스캔 출석부 대조', 'FN-06', Ocr, ScanLine],
-  ]],
-  ['인건비·보험', [
-    ['/payroll', '인건비 계산', 'FN-03', Payroll, Calculator],
-    ['/settlements', '중도 입·퇴사 정산', 'FN-14', Settlements, Wallet],
-    ['/insurance', '4대보험 귀속', 'FN-04', Insurance, ShieldCheck],
-  ]],
-  ['제출·마감', [
-    ['/exports', '제출 양식 출력', 'FN-07·16', Exports, FileDown],
-    ['/deadlines', '마감·독촉', 'FN-15', Deadlines, CalendarClock],
-  ]],
-  ['관리', [
-    ['/admin/users', '계정·권한', 'NFR-09', Users, UserCog],
-    ['/admin/departments', '부서 관리', '', Departments, Building2],
-    ['/admin/audit', '감사 로그', 'NFR-10', AuditLogs, ScrollText],
-    ['/admin/errors', '오류 이력', 'NFR-18', SystemErrors, ShieldAlert],
-    ['/admin/retention', '개인정보 파기', 'NFR-08', Retention, Trash2],
-  ], ['system_admin']],
-]
+// 모든 화면: 경로 → [이름, 기능 코드, 화면, 아이콘]. 역할마다 보이는 메뉴는 roles.js 의 MENU 가 정한다
+const SCREENS = {
+  '/': ['현황 대시보드', 'FN-08', Dashboard, LayoutDashboard],
+  '/participants': ['참여자 관리', 'FN-01', Participants, UsersIcon],
+  '/submissions': ['부서 제출 포털', 'FN-09', Submissions, Send],
+  '/approvals': ['부서장 승인함', 'FN-10', Approvals, ClipboardCheck],
+  '/ingest': ['엑셀 취합', 'FN-02', Ingest, FileSpreadsheet],
+  '/validation': ['검증 오류', 'FN-05', Validation, TriangleAlert],
+  '/changes': ['전월 대비 변경', 'FN-11', Changes, GitCompare],
+  '/history': ['변경·감사 이력', 'FN-11', ChangeHistory, History],
+  '/payroll': ['인건비 계산', 'FN-03', Payroll, Calculator],
+  '/settlements': ['중도 입·퇴사 정산', 'FN-14', Settlements, Wallet],
+  '/insurance': ['4대보험 귀속', 'FN-04', Insurance, ShieldCheck],
+  '/board': ['제출 현황판', 'FN-15', Board, ListChecks],
+  '/exports': ['제출 양식 출력', 'FN-07·16', Exports, FileDown],
+  '/deadlines': ['마감·독촉', 'FN-15', Deadlines, CalendarClock],
+  '/admin/users': ['계정·권한', 'NFR-09', Users, UserCog],
+  '/admin/departments': ['부서 관리', '', Departments, Building2],
+  '/admin/audit': ['감사 로그', 'NFR-10', AuditLogs, ScrollText],
+  '/admin/errors': ['오류 이력', 'NFR-18', SystemErrors, ShieldAlert],
+  '/admin/retention': ['개인정보 파기', 'NFR-08', Retention, Trash2],
+}
+// 역할의 사이드바 묶음: [묶음 이름, [[경로, 이름, 코드, 화면, 아이콘], ...]]
+const navOf = (role) => menuOf(role).map(([g, paths]) => [g, paths.map((to) => {
+  const [label, code, C, I] = SCREENS[to]
+  return [to, LABEL_FOR[role]?.[to] ?? label, code, C, I]
+})])
+
+// 이 역할에 없는 화면 주소로 직접 들어오면 안내한 뒤 처음 화면으로 보낸다
+function Denied({ home }) {
+  return <Navigate to={home} replace state={{ denied: true }} />
+}
 
 // 화면 하나에서 오류가 나도 앱 전체가 하얗게 죽지 않도록 화면 단위로 막는다
 class PageBoundary extends Component {
@@ -382,22 +386,36 @@ function ChangePassword({ forced, onDone, onClose }) {
 
 // 모든 화면이 공유하는 사업·부서·업무월
 function ContextBar() {
-  const { scope, setScope } = useApp()
-  const { data: depts } = useApi('/api/departments')
+  const { user, scope, setScope } = useApp()
+  const { data: all } = useApi('/api/departments')
   const names = useDeptNames()
-  const projects = [...new Set([...(names?.projects?.list || []).map((p) => p.project_code), ...(depts || []).map((d) => d.project_code)])].sort()
+  // 부서 담당자·부서장은 계정에 지정된 자기 부서만 고를 수 있다 (다른 부서는 목록에도 내지 않는다)
+  const dept = isDeptRole(user.role)
+  const own = ownScope(user)
+  const depts = dept ? (all || []).filter((d) => own.some((o) => o.department_code === d.department_code && (!o.project_code || o.project_code === d.project_code))) : all
+  const projects = dept
+    ? [...new Set([...own.map((o) => o.project_code).filter(Boolean), ...(depts || []).map((d) => d.project_code)])].sort()
+    : [...new Set([...(names?.projects?.list || []).map((p) => p.project_code), ...(depts || []).map((d) => d.project_code)])].sort()
   const deptOpts = (depts || []).filter((d) => d.project_code === scope.project_code)
   // 맡은 사업이 하나뿐이면 고를 필요 없이 바로 선택한다
   useEffect(() => {
     if (!scope.project_code && projects.length === 1) setScope({ ...scope, project_code: projects[0], department_code: '' })
   }, [projects.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 부서 역할: 고른 사업·부서가 자기 범위 밖이면(다른 계정으로 쓰던 저장값 등) 자기 부서로 되돌리고, 부서가 하나면 바로 고른다
+  useEffect(() => {
+    if (!dept || !own.length) return
+    const ok = own.some((o) => o.department_code === scope.department_code && (!o.project_code || o.project_code === scope.project_code))
+    if (ok) return
+    const first = own.find((o) => !scope.project_code || !o.project_code || o.project_code === scope.project_code) || own[0]
+    setScope({ ...scope, project_code: first.project_code || scope.project_code, department_code: first.department_code })
+  }, [dept, own.length, scope.project_code, scope.department_code]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="ctx" role="group" aria-label="조회 범위">
       <div className="ctx-item">
         <label htmlFor="ctx-p">사업</label>
         <select id="ctx-p" style={{ maxWidth: 140 }} value={scope.project_code}
           onChange={(e) => setScope({ ...scope, project_code: e.target.value, department_code: '' })}>
-          <option value="">전체</option>
+          {!dept && <option value="">전체</option>}
           {/* 저장돼 있던 사업이 목록에 없어도 사라지지 않게 */}
           {scope.project_code && !projects.includes(scope.project_code) && <option value={scope.project_code}>{projName(names, scope.project_code)}</option>}
           {projects.map((p) => <option key={p} value={p}>{projName(names, p)}</option>)}
@@ -407,7 +425,9 @@ function ContextBar() {
       <div className="ctx-item">
         <label htmlFor="ctx-d">부서</label>
         <select id="ctx-d" style={{ maxWidth: 160 }} value={scope.department_code} onChange={(e) => setScope({ ...scope, department_code: e.target.value })} disabled={!scope.project_code}>
-          <option value="">전체</option>
+          {!dept && <option value="">전체</option>}
+          {/* 부서 목록을 아직 못 불러왔어도 고정된 자기 부서는 보이게 */}
+          {dept && scope.department_code && !deptOpts.some((d) => d.department_code === scope.department_code) && <option value={scope.department_code}>{names?.get(scope.department_code) ?? scope.department_code}</option>}
           {deptOpts.map((d) => <option key={d.department_code} value={d.department_code}>{d.department_name}</option>)}
         </select>
       </div>
@@ -422,19 +442,22 @@ function ContextBar() {
 
 // ⌘K / Ctrl+K 로 여는 메뉴 검색
 // 검색어가 없을 때 위에 띄우는 추천 할 일 (마감을 막는 일부터)
+// 역할마다 할 일이 달라 추천도 다르다. 메뉴에 없는 화면은 추천하지 않는다
 const SUGGEST = [
-  ['/validation', '반영을 막는 검증 오류 해결', '', null, TriangleAlert, '추천'],
-  ['/changes?field=bank_account&confirmed=false', '지급을 막는 계좌 변경 확인', '', null, Wallet, '추천'],
-  ['/payroll?tab=people', '재계산이 필요한 급여 보기', '', null, Calculator, '추천'],
-  ['/submissions', '승인을 기다리는 부서 제출 검토', '', null, Send, '추천'],
+  ['/validation', '반영을 막는 검증 오류 해결', '', null, TriangleAlert, '추천', [OFFICER, ADMIN]],
+  ['/changes?field=bank_account&confirmed=false', '지급을 막는 계좌 변경 확인', '', null, Wallet, '추천', [OFFICER, ADMIN]],
+  ['/payroll?tab=people', '재계산이 필요한 급여 보기', '', null, Calculator, '추천', [OFFICER, ADMIN]],
+  ['/board', '부서별 제출 현황 확인', '', null, ListChecks, '추천', [OFFICER, ADMIN]],
+  ['/submissions', '이번 달 우리 부서 자료 제출', '', null, Send, '추천', [STAFF]],
+  ['/approvals', '승인을 기다리는 제출 검토', '', null, ClipboardCheck, '추천', [HEAD, ADMIN]],
 ]
 
-function Palette({ items, onClose }) {
+function Palette({ items, role, onClose }) {
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const [i, setI] = useState(0)
   const hits = items.filter(([, label, code, , , g]) => !q || `${label} ${code} ${g}`.toLowerCase().includes(q.toLowerCase()))
-  const list = q ? hits : [...SUGGEST.filter(([to]) => items.some(([t]) => t === to.split('?')[0])), ...hits]
+  const list = q ? hits : [...SUGGEST.filter(([to, , , , , , roles]) => roles.includes(role) && items.some(([t]) => t === to.split('?')[0])), ...hits]
   const go = (it) => { if (it) { nav(it[0]); onClose() } }
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setI((i + 1) % Math.max(list.length, 1)) }
@@ -480,8 +503,19 @@ function Shell({ user, logout, setUser }) {
   // 인트로가 끝난 뒤, 처음 보는 화면이면 투어를 띄운다
   useEffect(() => { if (!intro && !tourSeen(loc.pathname)) setTour(loc.pathname); else setTour(null) }, [loc.pathname, intro])
   const { data: unread } = useApi('/api/notifications/unread-count', { _: loc.pathname })
-  const groups = NAV.filter(([, , roles]) => !roles || roles.includes(user.role))
+  const groups = useMemo(() => navOf(user.role), [user.role])
   const items = groups.flatMap(([g, list]) => list.map((it) => [...it, g]))
+  const home = homeOf(user.role)
+  // 권한 없는 화면 주소로 들어와 처음 화면으로 돌아왔으면 한 번 알린다 (안내 표시는 주소 기록에서 지운다)
+  const { toast } = useApp()
+  const nav = useNavigate()
+  const told = useRef(null)
+  useEffect(() => {
+    if (!loc.state?.denied || told.current === loc.key) return
+    told.current = loc.key
+    toast(`그 화면은 ${ROLE[user.role] ?? '현재'} 계정으로 쓸 수 없어 처음 화면(${LABEL_FOR[user.role]?.[home] ?? SCREENS[home][0]})으로 이동했습니다.`, 'error')
+    nav(loc.pathname + loc.search, { replace: true, state: null })
+  }, [loc.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const cur = items.find(([to]) => to === loc.pathname) || (loc.pathname === '/notifications' && ['', '알림', '', null, Bell, '내 알림'])
 
   // 메뉴는 묶음 이름만 보이고, 누르면 펼친다. 지금 화면이 속한 묶음은 자동으로 펼친다
@@ -589,8 +623,11 @@ function Shell({ user, logout, setUser }) {
           <PageBoundary key={loc.pathname}>
           <Routes>
             {items.map(([to, , , C]) => <Route key={to} path={to} element={<C />} />)}
+            {/* 처음 화면이 대시보드가 아닌 역할은 '/'로 들어오면 안내 없이 처음 화면으로 */}
+            {home !== '/' && <Route path="/" element={<Navigate to={home} replace />} />}
+            {Object.keys(SCREENS).filter((to) => to !== '/' && !items.some(([t]) => t === to)).map((to) => <Route key={to} path={to} element={<Denied home={home} />} />)}
             <Route path="/notifications" element={<Notifications />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to={home} replace />} />
           </Routes>
           </PageBoundary>
         </main>
@@ -599,7 +636,7 @@ function Shell({ user, logout, setUser }) {
       {tour && <Tour key={tour} path={tour} onDone={() => setTour(null)} />}
       {intro && <Intro user={user} onDone={() => { sessionStorage.setItem('intro', '1'); setIntro(false) }} />}
       {collapsed && tip && <div className="nav-tip" style={{ left: tip.x, top: tip.y }} aria-hidden="true">{tip.text}{tip.sub && <small>{tip.sub}</small>}</div>}
-      {pal && <Palette items={items} onClose={() => setPal(false)} />}
+      {pal && <Palette items={items} role={user.role} onClose={() => setPal(false)} />}
       {lock && <Privacy user={user} lock={lock} onBack={() => setLock(null)} />}
       {acct && <Account user={user} menus={items.length} onClose={() => setAcct(false)} />}
       {bye && (

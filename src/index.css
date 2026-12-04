@@ -867,3 +867,8 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 .link-btn:hover { text-decoration-thickness: 2px; }
 /* 감사 로그의 긴 상세 데이터는 접어 두고, 펼치면 스크롤되는 상자에 보여 준다 */
 .audit-raw pre { max-height: 220px; max-width: 420px; overflow: auto; margin: 4px 0 0; padding: 6px 8px; background: var(--bg); border-radius: 6px; font-size: 11.5px; white-space: pre-wrap; }
+
+/* 부서 자료 웹 입력 표: 칸마다 입력칸이 들어가 행 간격을 줄인다 */
+.table-wrap.entry { max-height: 56vh; border: 1px solid var(--border); border-radius: 10px; }
+.table-wrap.entry th { white-space: nowrap; }
+.table-wrap.entry td { padding: 4px 6px; }

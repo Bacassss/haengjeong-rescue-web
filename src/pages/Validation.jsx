@@ -33,7 +33,7 @@ export default function Validation() {
 
   return (
     <>
-      <PageHead tag="FN-05" title="검증 오류" desc="제출·엑셀·출석·스캔 자료를 같은 기준으로 검사합니다. '반드시 수정' 오류는 값을 고쳐야 하고, '확인 후 진행' 오류는 사유를 남기고 넘어갈 수 있습니다." />
+      <PageHead tag="FN-05" title="검증 오류" desc="제출·엑셀·출석 자료를 같은 기준으로 검사합니다. '반드시 수정' 오류는 값을 고쳐야 하고, '확인 후 진행' 오류는 사유를 남기고 넘어갈 수 있습니다." />
       <Card
         title={`오류 ${issues.data?.length ?? ''}건`}
         actions={<div className="filters">

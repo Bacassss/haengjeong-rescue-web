@@ -53,7 +53,6 @@ export const LABEL = {
   present: ['출근', 'green'], early_leave: ['조퇴', 'yellow'], annual_leave: ['연차', 'blue'], absent: ['결근', 'red'],
   unsigned: ['미서명', 'yellow'], signed: ['서명 완료', 'green'], resign_required: ['재서명 필요', 'red'], unmatched: ['불일치', 'red'],
   stale: ['재계산 필요', 'red'], join: ['입사 정산', 'blue'], exit: ['퇴사 정산', ''],
-  matched: ['일치', 'green'], mismatched: ['불일치', 'red'], unreadable: ['인식 못 함', 'yellow'],
 }
 export const ROLE = {
   system_admin: '시스템 관리자', payroll_officer: '인건비 담당자', department_head: '부서장', department_staff: '부서 담당자', viewer: '조회자',
@@ -82,7 +81,6 @@ export function useUrlState(key, fallback = '') {
 }
 
 // 서버가 영어 코드로 주는 값의 한글 이름
-export const JOB_STATE = { PENDING: '대기 중', RECEIVED: '접수됨', STARTED: '인식 중', PROGRESS: '인식 중', RETRY: '다시 시도 중', SUCCESS: '완료', FAILURE: '실패', REVOKED: '취소됨' }
 export const RECALC_REASON = {
   attendance_changed: '출결 변경', participation_changed: '참여 정보 변경', placement_changed: '부서 배치 변경',
   payroll_rule_changed: '계산 규칙 변경', insurance_changed: '보험료 변경', attendance_check_period_changed: '출결 확인 기간 변경',
@@ -270,7 +268,10 @@ export function Alert({ type = 'info', children, style }) {
   const I = ALERT_ICON[type]
   return <div className={`alert ${type}`} style={style}><I size={17} /><div style={{ whiteSpace: 'pre-line' }}>{children}</div></div>
 }
-export const ErrorBox = ({ error }) => (error ? <Alert type="error">{error.message || String(error)}</Alert> : null)
+// 화면 숨김은 편의일 뿐이고 권한은 서버가 정한다. 서버가 403을 돌려주면 원문 대신 무엇을 하면 되는지 알린다
+export const FORBIDDEN = '지금 계정의 역할로는 할 수 없는 작업입니다. 필요하면 시스템 관리자에게 권한을 요청하세요.'
+export const errText = (error) => (error?.status === 403 ? FORBIDDEN : error?.message || String(error))
+export const ErrorBox = ({ error }) => (error ? <Alert type={error.status === 403 ? 'warn' : 'error'}>{errText(error)}</Alert> : null)
 
 export function Empty({ title = '표시할 내용이 없습니다.', hint, icon: I = Inbox }) {
   return <div className="empty"><div className="empty-icon"><I size={24} /></div><b>{title}</b>{hint && <span>{hint}</span>}</div>
