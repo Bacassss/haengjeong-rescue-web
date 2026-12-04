@@ -927,6 +927,7 @@ button.user-card:hover .user-go { color: #fff; transform: translateX(2px); }
 }
 
 /* ---------- 제출 현황판 ---------- */
+.field.locked { opacity: .5; }
 .bd-none { --st: #e9a91b; --st-text: var(--warning); }
 .bd-draft { --st: #8a96a8; --st-text: var(--text-sub); }
 .bd-submitted { --st: var(--primary); --st-text: var(--primary-hover); }

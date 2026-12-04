@@ -289,6 +289,25 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
   }
   const get = (path) => api.download(path).catch((e) => setError(e))
 
+  // 같은 부서·업무월이 이미 엑셀 취합으로 저장돼 있으면 제출 전에 확인을 받는다. 취합 목록을 볼 권한이 없으면(403) 확인 없이 제출한다
+  const ingestWarning = async () => {
+    const q = { project_code: sub.data.project_code, department_code: sub.data.department_code, work_month: sub.data.work_month }
+    try {
+      const list = await api.get('/api/ingest/files', q)
+      if (!Array.isArray(list)) throw new Error('목록 아님')
+      const n = list.filter((f) => f.project_code === q.project_code && f.department_code === q.department_code && f.work_month === q.work_month).length
+      return n ? `이 부서의 ${q.work_month} 자료는 이미 엑셀 취합으로 저장되어 있습니다(파일 ${n}건). 그대로 제출하면 중복 반영될 수 있습니다.` : null
+    } catch (e) {
+      return e.status === 403 ? null : '엑셀 취합으로 이미 저장했는지 확인하지 못했습니다. 중복 반영이 될 수 있습니다.'
+    }
+  }
+  const post = () => api.post(`/api/submissions/${id}/submit`)
+  const submit = async () => {
+    const warning = await ingestWarning()
+    if (!warning) return post()
+    open({ title: '제출 전 확인', danger: true, intro: warning, submitLabel: '그래도 제출', onSubmit: async () => { try { await post() } finally { refresh() } } })
+  }
+
   const approve = () => open({
     title: '승인',
     intro: '승인하면 제출이 확정되고 이 버전은 잠깁니다.',
@@ -320,7 +339,7 @@ export function SubmissionDetail({ id, onClose, onChanged, onEdit, mode = 'view'
         {/* 버튼 이름은 "제출"로 두고, 제출할 수 없는 이유는 버튼 옆 문구로 알린다 */}
         {edit && status === 'draft' && d.blocking_issues > 0 && <span className="muted">반드시 수정할 오류를 먼저 해결하세요</span>}
         {edit && status === 'draft' && <button className="btn primary" disabled={d.blocking_issues > 0 || busy} aria-busy={busy || undefined}
-          onClick={() => act(() => api.post(`/api/submissions/${id}/submit`))}>{busy ? '제출 중…' : '제출'}</button>}
+          onClick={() => act(submit)}>{busy ? '제출 중…' : '제출'}</button>}
         {!edit && !approveOk && status === 'draft' && <span className="muted"><Lock size={13} style={{ verticalAlign: '-2px' }} /> 조회 전용 · 입력·제출은 부서 담당자가 합니다</span>}
         {status === 'submitted' && approveOk && <><button className="btn danger" onClick={reject}>반려</button><button className="btn primary" onClick={approve}>승인</button></>}
       </>}>
